@@ -1,7 +1,7 @@
-import {deepHorizon} from '../depth.js';
+import {horizon} from '../depth.js';
 import {paintCompass} from '../../render/compass.js';
 import {finishBackground} from '../../render/film.js';
-import {R,lookup,farLookup} from './geodesic.js';
+import {R,lookup} from './geodesic.js';
 import {model,local} from './model.js';
 import {layer,planar,L,H,hit} from './lattice.js';
 
@@ -15,15 +15,13 @@ const cache=new WeakMap();
 // The observer's position determines projected log vectors. Keep them
 // during pure turns, which only change the final camera transformation.
 function mesh(eye,details,depth) {
-  const radius=deepHorizon(depth,1.85,model.range/R),bound=Math.cosh(radius);
-  const full=Math.min(radius,model.range/R),dense=Math.cosh(full);
+  const radius=horizon(depth,1.85,model.range/R),bound=Math.cosh(radius);
   const fade=d=>Math.max(0,1-(d/radius)**1.55)**1.5;
   const edges=[],nodes=[];
   const project=(x,y,z)=>{
     const a=Math.exp(z);
-    const lower=Math.cosh(z)+(x*x/a+y*y*a)/2;
-    if(lower>bound) return null;
-    const p=lower<=dense ? lookup([x,y,z],true) : farLookup([x,y,z]);
+    if(Math.cosh(z)+(x*x/a+y*y*a)/2>bound) return null;
+    const p=lookup([x,y,z],true);
     if(!p) return null;
     const alpha=fade(Math.hypot(...p));
     return alpha<.005 ? null : {p,alpha};
@@ -59,16 +57,13 @@ function mesh(eye,details,depth) {
       const extent=Math.sqrt(d2)/step;
       for(let j=Math.ceil(center-extent);j<=center+extent;j++) {
         const offset=(i===0?1:-1)*step*(j-center);
-        // Preserve the full local grid. At distance continue selected
-        // integer rows, with larger steps along those receding lines.
-        const span=Math.sqrt(Math.max(0,d2-offset**2));
-        const half=depth<=2 ? span : Math.sqrt(Math.max(0,2*(dense-Math.cosh(z))-offset**2));
-        const sample=along=>project((x*along-y*offset)/(length*q),(y*along+x*offset)*q/length,z);
-        if(half>0) line(Math.ceil(2*half*(minor?4:7)),t=>sample((2*t-1)*half),minor);
-        if(!minor && span>half && j%8===0) {
-          const n=Math.ceil((span-half)*1.6);
-          for(const sign of [-1,1]) line(n,t=>sample(sign*(half+t*(span-half))),false);
-        }
+        const half=Math.sqrt(Math.max(0,d2-offset**2));
+        const count=Math.ceil(2*half*(minor?4:7));
+        if(!count) continue;
+        line(count,t=>{
+          const along=(2*t-1)*half;
+          return project((x*along-y*offset)/(length*q),(y*along+x*offset)*q/length,z);
+        },minor);
       }
     }
   }
@@ -88,13 +83,7 @@ function mesh(eye,details,depth) {
     // Minimize ((1+y²) exp(z)+(1+x²) exp(-z))/2 in z to cull columns.
     const A=1+x*x,B=1+y*y;
     if(A*B>bound*bound) continue;
-    const center=.5*Math.log(A/B),span=Math.acosh(bound/Math.sqrt(A*B));
-    const half=depth<=2 ? span : A*B<=dense*dense ? Math.acosh(dense/Math.sqrt(A*B)) : 0;
-    if(span>half && ((i|j)&3)===0) {
-      const n=Math.ceil((span-half)*3);
-      for(const sign of [-1,1]) line(n,t=>project(x,y,center+sign*(half+t*(span-half))),false);
-    }
-    if(!half && depth>2) continue;
+    const center=.5*Math.log(A/B),half=Math.acosh(bound/Math.sqrt(A*B));
     line(Math.max(1,Math.ceil(14*half)),t=>project(x,y,center+(2*t-1)*half),false);
     for(let k=-3;k<=3;k++) {
       const z=(k+.5-w)*H/R;

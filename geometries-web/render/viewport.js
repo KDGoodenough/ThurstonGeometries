@@ -1,5 +1,3 @@
-import {prepareFigures} from './figures.js';
-import {hasFigure} from '../geometry/figures.js';
 import {paintVolume} from './wire.js';
 import {paintCorner} from './corner.js';
 import {Lens} from '../core/lens.js';
@@ -14,7 +12,7 @@ function configure(canvas,w,h,dpr) {
 }
 
 /** Geometry-specific scenery, shared point overlay, and small orientation widget.
- * Only repaint the scenery when the view changes. Pointer hover is cheap.
+ * Only repaint the scenery when the view changes.
  */
 export class Viewport {
   constructor(model,environment,canvas,backdrop,gizmo,overlay) {
@@ -46,15 +44,11 @@ export class Viewport {
       return Math.hypot(m.x-x,m.y-y)<=hit;
     })?.point;
   }
-  draw(pose,points,settings,hover,ghost,cornerAngle,alternate,experiment) {
+  draw(pose,points,settings,selection,ghost,cornerAngle,alternate,experiment) {
     const {lens,ctx,environment}=this;
     if(this.dirty) {
       if(this.cells) paintVolume(this.bg,pose,lens,this.cells,settings,!!cornerAngle);
       else environment.background(this.bg,pose,lens,settings);
-      this.figure=null;
-      if(settings.fill && hasFigure(this.model,points)) {
-        this.figure=prepareFigures(this.bg,this.model,pose,lens,this.repeat,settings.viewDepth,settings.opacity);
-      }
       this.mini.clearRect(0,0,108,108);
       environment.compass?.(this.mini,pose);
       this.dirty=false;
@@ -69,18 +63,13 @@ export class Viewport {
       ctx.fillRect(0,0,lens.width,lens.height);
       ctx.restore();
     }
-    let figure=this.figure;
     for(const m of this.markers) {
-      const selected=hover?.id===m.point.id,labels=settings.labels || activeLab;
+      const selected=selection?.id===m.point.id,labels=settings.labels || activeLab;
       if(m.point.copy) {
-        const active=selected && hover.copy && this.repeat.isSource(hover.position,m.point.position);
-        paintCopy(ctx,m,{labels,selected,active,muted:(hover || activeLab) && !selected});
-      } else {
-        if(figure) {figure(ctx);figure=null;}
-        paintMarker(ctx,m,{labels,selected});
-      }
+        const active=selected && selection.copy && this.repeat.isSource(selection.position,m.point.position);
+        paintCopy(ctx,m,{labels,selected,active,muted:(selection || activeLab) && !selected});
+      } else paintMarker(ctx,m,{labels,selected});
     }
-    figure?.(ctx);
     if(activeLab) experiment.draw(ctx,lens,pose,this.markers,Boolean(this.repeat),settings.viewDepth);
     if(ghost) for(const m of visibleMarkers(this.model,pose,lens,[ghost])) paintMarker(ctx,m,{ghost:true});
   }

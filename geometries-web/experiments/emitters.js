@@ -8,7 +8,7 @@ import {endpoint,logFrom,S} from '../geometry/nil/model.js';
 import {relative,absolute,shoot,lookup,inverse,range} from '../geometry/sol/geodesic.js';
 import {local} from '../geometry/sol/model.js';
 import {expAt,logAt,frame} from '../geometry/sl2/model.js';
-import {apply,inverse as unlift,fold} from '../geometry/sl2/lattice.js';
+import {apply,fold} from '../geometry/sl2/lattice.js';
 import {scale,sub,add} from '../core/vector.js';
 
 const zero=[0,0,0];
@@ -51,10 +51,11 @@ function sphereBaseAxes([x,y,z]) {
   };
 }
 
-function liftMap(p) {
+function liftAxes(p) {
   const {world,point}=fold(p);
   const angle=p[2]-world.offset-world.sign*point[2];
-  return {center:[p[0],p[1],angle],offset:p[2]-angle,sign:world.sign};
+  const map={center:[p[0],p[1],angle],offset:p[2]-angle,sign:world.sign};
+  return ray=>apply(map,ray);
 }
 
 // A ray is integrated only once at each radius. Each source transports
@@ -68,10 +69,6 @@ export function emitter(model,source) {
       ray([x,y,z],r) {
         const a=r/R,s=sphere ? Math.sin(a) : Math.sinh(a);
         return [s*x,s*y,s*z,sphere ? Math.cos(a) : Math.cosh(a)];
-      },
-      toLocal(q) {
-        const axes=sphere ? sphericalAxes(source) : hyperbolicAxes(source);
-        return [...axes.map(v=>model.inner(q,v)),model.k*model.inner(q,source)];
       },
       at(p) {
         const [u,v,w]=sphere ? sphericalAxes(p) : hyperbolicAxes(p);
@@ -88,11 +85,6 @@ export function emitter(model,source) {
         const speed=Math.hypot(x,y),t=speed*r/R;
         const s=speed ? (sphere ? Math.sin(t) : Math.sinh(t))/speed : 0;
         return [x*s,y*s,sphere ? Math.cos(t) : Math.cosh(t),z*r];
-      },
-      toLocal(q) {
-        const [u,v]=basis(source);
-        const dot=p=>q[0]*p[0]+q[1]*p[1]+(sphere?1:-1)*q[2]*p[2];
-        return [dot(u),dot(v),(sphere?1:-1)*dot(source),q[3]-source[3]];
       },
       at(p) {
         const [u,v]=basis(p);
@@ -118,7 +110,7 @@ export function emitter(model,source) {
   }
   switch(model.id) {
     case 'euclidean-v1': return {
-      ray:scale,at:p=>d=>add(p,d),toLocal:q=>sub(q,source),
+      ray:scale,at:p=>d=>add(p,d),
       projector(pose) {
         const {local}=flatFrame(pose);
         return q=>local(sub(q,pose.position));
@@ -126,7 +118,6 @@ export function emitter(model,source) {
     };
     case 'nil-v1': return {
       ray:(d,r)=>endpoint(zero,d,r),
-      toLocal:([x,y,z])=>[x-source[0],y-source[1],z-source[2]-source[0]*(y-source[1])/S],
       at:([x,y,z])=>([a,b,c])=>[x+a,y+b,z+c+x*b/S],
       projector(pose) {
         const {local}=flatFrame(pose);
@@ -137,12 +128,7 @@ export function emitter(model,source) {
       }
     };
     case 'sl2-cover-v1': return {
-      ray:(d,r)=>expAt(zero,scale(d,r)),
-      toLocal:q=>unlift(liftMap(source),q),
-      at(p) {
-        const map=liftMap(p);
-        return ray=>apply(map,ray);
-      },
+      ray:(d,r)=>expAt(zero,scale(d,r)),at:liftAxes,
       projector(pose) {
         const {local}=frame(pose);
         return q=>local(logAt(pose.position,q));
@@ -153,7 +139,6 @@ export function emitter(model,source) {
         const t=r/R;
         return shoot(x*t,y*t,z*t,Math.max(4,Math.ceil(14*t)));
       },
-      toLocal:q=>relative(source,q),
       at:p=>v=>absolute(p,v),
       projector(pose) {
         const limit=Math.cosh(range);

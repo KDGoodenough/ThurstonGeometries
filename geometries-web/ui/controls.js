@@ -157,11 +157,9 @@ export function bindSettings(settings,defaults,onChange) {
       const input=$(id);
       if(input.type==='range'){
         input.value=v;
-        if(id!=='viewDepth') document.querySelector('output[for='+id+']').value=v+(id==='fov'?'°':id==='opacity'?'%':' units/s');
+        if(id!=='viewDepth') document.querySelector('output[for='+id+']').value=v+(id==='fov'?'°':' units/s');
       }else input.checked=v;
     }
-    $('fillBtn').setAttribute('aria-pressed',settings.fill);
-    $('fillAmount').hidden=!settings.fill;
     $('location').hidden=!settings.position;
   }
   for(const key of Object.keys(settings)) {
@@ -172,7 +170,7 @@ export function bindSettings(settings,defaults,onChange) {
       onChange(key);
     };
   }
-  $('defaults').onclick=()=>{Object.assign(settings,defaults);sync();onChange('fov');};
+  $('defaults').onclick=()=>{Object.assign(settings,defaults);sync();onChange('defaults');};
   sync();
   return sync;
 }

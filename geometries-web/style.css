@@ -24,7 +24,6 @@ button:focus-visible,input:focus-visible,a:focus-visible {outline:2px solid var(
 main,#world,#backdrop,#film {position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:0}
 #world {cursor:grab}
 #world.placing {cursor:crosshair}
-#world.hit {cursor:pointer}
 #world.dragging {cursor:grabbing}
 #crosshair {position:fixed;left:50%;top:50%;pointer-events:none;transform:translate(-50%,-50%);width:18px;height:18px;filter:drop-shadow(0 1px 2px #071128)}
 #crosshair:before,#crosshair:after {content:"";position:absolute;background:#f8feffdf;border-radius:2px}
@@ -664,20 +663,4 @@ body:has(#experiment:not([hidden])) #dock>:is(.bar,#color,#undo,#redo) {display:
   #intro h1 {font-size:1.32rem}
   .intro-actions button {font-size:.875rem;gap:5px}
   .intro-actions .primary {padding-inline:12px}
-}
-
-/* Keep all three scene controls within thumb reach on narrow screens. */
-#layers #fillBtn[aria-pressed=true] {background:#9cd6ff;color:#092341;box-shadow:none}
-#layers #fillBtn[aria-pressed=true]:hover {background:#b3e0ff}
-@media (min-width:1061px) {#spaceBtn {max-width:calc(50vw - 385px)}}
-@media (min-width:681px) and (max-width:1060px) {
-  #layers:has(#surface[hidden]) button {padding-inline:8px;gap:5px}
-  #spaceBtn {max-width:calc(50vw - 227px)}
-}
-@media (min-width:681px) and (max-width:835px), (max-width:365px),
-       (max-height:550px) and (min-width:560px) and (max-width:660px) {
-  #layers:has(#surface[hidden]) button .icon {display:none}
-}
-@media (max-height:550px) and (min-width:560px) and (max-width:615px) {
-  #layers:has(#surface[hidden]) button {padding-inline:4px}
 }

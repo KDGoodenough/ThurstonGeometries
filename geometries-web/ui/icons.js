@@ -9,7 +9,6 @@ const paths = {
   play:'<path d="M6 4v16l13-8z" fill="currentColor"/>',
   pause:'<path d="M8 5v14m8-14v14" stroke-width="4"/>',
   repeat:'<rect x="3" y="3" width="7" height="7" rx="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8"/>',
-  solid:'<path d="M12 2 2 18l13 4 7-7z" fill="currentColor" fill-opacity=".26"/><path d="m2 18 13 4L12 2z" fill="currentColor" fill-opacity=".5"/>',
   cube:'<path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10"/>',
   surface:'<path d="m2 16 6-10h14l-6 10zM5 11h14M15 6 9 16"/>',
   points:'<circle cx="6" cy="6" r="2"/><circle cx="6" cy="17.5" r="2"/><circle cx="17.5" cy="11.75" r="2"/><path d="M7.8 7l7.8 3.8M7.8 16.5l7.8-3.8"/>',

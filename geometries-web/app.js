@@ -1,9 +1,8 @@
 import {sphericalDivisions} from './geometry/volume/spherical-grid.js';
-import {hasFigure} from './geometry/figures.js';
 import {geometries} from './geometry/index.js';
 import {readRoute,writeRoute,supportsSurface,SHOW_HOLONOMY} from './core/views.js';
 import {createLab} from './experiments/lab.js';
-import {radiusFor} from './geometry/depth.js';
+import {radiusFor,maximumDepth} from './geometry/depth.js';
 import {clamp} from './core/vector.js';
 import {Points,pointName} from './core/points.js';
 import {palette} from './render/palette.js';
@@ -26,8 +25,11 @@ const comparisonPose=()=>volume ? (cells().edge ? cells().edge(alternate()) : ce
 let {model,environment}=geometries[active];
 let cornerView=false, priorCamera=null;
 const cameras=new Map();
-const defaults={fill:false,opacity:40,grid:true,details:true,guides:true,labels:true,position:true,fov:62,speed:4,viewDepth:Number($('viewDepth').max)};
+const defaults={grid:true,details:true,guides:true,labels:true,position:true,fov:62,speed:4,viewDepth:Number($('viewDepth').max)};
 const settings={...defaults};
+// Switching to a shorter-range geometry must not reduce the requested
+// depth when the user returns to a space with a longer range.
+let preferredDepth=defaults.viewDepth;
 const viewport=new Viewport(model,environment,$('world'),$('backdrop'),$('gizmo'),$('film'));
 const home=()=>model.home(innerWidth/innerHeight);
 let storage;
@@ -125,7 +127,6 @@ function endpoint(x,y) {
   return model.pointAt(pose,ray,distance);
 }
 function refresh() {
-  if(settings.fill) viewport.invalidate();
   $('inspector').hidden=true;
   renderList(points,focus,remove);
   lab.changeSpace(geometries[active],points.items);
@@ -184,15 +185,26 @@ function changeHistory(key) {
   toast(key==='undo'?'Undone':'Redone');
 }
 function updateDepth() {
+  const slider=$('viewDepth'),max=maximumDepth(active);
+  settings.viewDepth=Math.min(preferredDepth,max);
+  slider.max=max;
+  slider.value=settings.viewDepth;
   const reach=radiusFor(geometries[active].repeat,settings.viewDepth);
   const n=sphericalDivisions(settings.viewDepth);
   const value=Number.isFinite(reach) ? reach.toFixed(1)+' units' : n===1 ? 'All 8 cells' : (8*n**3).toLocaleString('en-US')+' subcells';
   document.querySelector('output[for=viewDepth]').value=value;
-  $('viewDepth').setAttribute('aria-valuetext',value);
-  $('depthInfo').textContent=Number.isFinite(reach)
-    ? 'Range for repeated dots. Distant cells may be sampled more sparsely. Lower depth for smoother movement.'
-    : n===1 ? 'Spherical space is finite. Increase depth to subdivide its eight cubes.'
-    : 'Each spherical cube is divided into '+n+' × '+n+' × '+n+' smaller cells. Dots still repeat in the eight original cubes.';
+  slider.setAttribute('aria-valuetext',value);
+  let hint='Range for repeated dots. Lower depth for smoother movement.';
+  if(active==='spherical') {
+    hint=n===1 ? 'Spherical space is finite. Increase depth to subdivide its eight cubes.'
+      : 'Each spherical cube is divided into '+n+' × '+n+' × '+n+' smaller cells. Dots still repeat in the eight original cubes.';
+  } else if(active==='product') {
+    hint=n===1 ? 'Increase depth to divide each spherical prism into smaller cells.'
+      : 'Each nearby prism is divided into '+n+' × '+n+' × '+n+' smaller cells. Dots still repeat in the original prisms.';
+  } else if(active==='hyperbolic' || active==='h2r') {
+    hint='Range for repeated dots. Distant cells may be sampled more sparsely. Lower depth for smoother movement.';
+  }
+  $('depthInfo').textContent=hint;
 }
 function syncRepeat() {
   const {repeat}=geometries[active];
@@ -203,7 +215,7 @@ function syncRepeat() {
   $('repeat').setAttribute('aria-pressed',!!viewport.repeat);
   $('repeatSwitch').checked=!!viewport.repeat;
   $('repeatHint').textContent=viewport.repeat
-    ? 'Select a dot to highlight its copies. The list shows originals only.'
+    ? 'Click or tap a dot to highlight its copies. The list shows originals only.'
     : 'Show a copy of each point in every cell of the 3D tiling.';
   $('repeatMethod').textContent=repeat.explanation;
   viewport.invalidate();
@@ -367,7 +379,6 @@ $('reverse').onclick=()=>command('reverse');
 $('exitCorner').onclick=()=>showCorner(false);
 $('otherAxis').onclick=changeAxis;
 $('repeat').onclick=toggleRepeat;
-$('fillBtn').onclick=()=>{panel(null);$('fill').click();};
 $('repeatSwitch').onchange=toggleRepeat;
 $('surface').onclick=()=>selectSpace(active,false);
 $('tiling').onclick=()=>{
@@ -381,8 +392,8 @@ window.addEventListener('hashchange',()=>{
 });
 bindColors(color,c=>{color=c;redraw=true;});
 const syncSettings=bindSettings(settings,defaults,key=>{
-  if(key==='fov') resize();
-  if(key==='fill' && settings.fill && !hasFigure(model,points.items)) toast('Choose Points → Restore examples to fill the shape');
+  if(key==='viewDepth' || key==='defaults') preferredDepth=settings.viewDepth;
+  if(key==='fov' || key==='defaults') resize();
   updateDepth();
   if(!settings.grid && onGrid) toggleGrid();
   if(!settings.grid && cornerView) updateCorner(false);
@@ -419,7 +430,7 @@ const actions={
     const sensitivity=1/Math.max(240,viewport.lens.f);
     this.rotate(dx*sensitivity,-dy*sensitivity);
   },
-  hover(pos){pointer=pos;redraw=true;},
+  hover(pos){pointer=pos;if(placing) redraw=true;},
   dismiss(){
     const open=Boolean(document.querySelector('.panel:not([hidden])'));
     if(open) panel(null);
@@ -464,13 +475,12 @@ function draw() {
   // Refresh the hit map before resolving a stationary pointer. This matters
   // when a marker was just added, a camera moved, or a point was undone.
   viewport.updateMarkers(pose,points.items,settings.viewDepth);
-  const picked=pointer && viewport.pick(pointer.x,pointer.y,7,!placing && !lab.active);
+  const picked=placing && pointer && viewport.pick(pointer.x,pointer.y,7,false);
   $('crosshair').hidden=Boolean(viewport.pick(viewport.lens.cx,viewport.lens.cy,0));
-  $('world').classList.toggle('hit',Boolean(picked));
-  const hover=$('inspector').hidden?picked:selected;
+  const selection=$('inspector').hidden ? null : selected;
   const candidate=placing && pointer && !picked && endpoint(pointer.x,pointer.y);
   const position=candidate && model.pointValid(candidate) ? candidate : null;
-  viewport.draw(pose,points.items,settings,hover,position?{position,color}:null,cornerView ? (volume ? (count() ? 360/count() : 0) : geometries[active].angle) : 0,alternate(),lab);
+  viewport.draw(pose,points.items,settings,selection,position?{position,color}:null,cornerView ? (volume ? (count() ? 360/count() : 0) : geometries[active].angle) : 0,alternate(),lab);
   redraw=false;
 }
 

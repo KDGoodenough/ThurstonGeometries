@@ -133,7 +133,7 @@ const sol={
   }
 };
 
-export function adapter(model) {
+function adapter(model) {
   switch(model.id) {
     case 'euclidean-v1': return flat;
     case 'spherical-v1': return spherical(3,model.R);

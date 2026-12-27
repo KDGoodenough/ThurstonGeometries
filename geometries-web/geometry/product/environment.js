@@ -1,3 +1,4 @@
+import {drawInterior} from './grid.js';
 import {add,sub,norm,unit,scale,clamp} from '../../core/vector.js';
 import {paintCompass} from '../../render/compass.js';
 import {palette} from '../../render/palette.js';
@@ -26,6 +27,8 @@ const sparse=lines.filter((_,i)=>[2,3,6,7,10,11].includes(i%14));
 // logarithm and break at the cut locus (the opposite point on the sphere).
 function draw(pose,wire,details,volume,depth=1) {
   const {local}=localFrame(pose),z=pose.position[3];
+  if(volume && depth>2) drawInterior(pose,wire,depth);
+  const detailWeight=volume ? .3-.22*clamp((depth-2)/.75,0,1) : .3;
   const log=p=>horizontalLog(pose.position,p);
   const logs=arcs.map(arc=>arc.map(log));
   const minor=details ? (volume?sparse:lines).map(arc=>arc.map(log)) : [];
@@ -38,7 +41,7 @@ function draw(pose,wire,details,volume,depth=1) {
       for(const h of arc) {
         if(last && h && norm(sub(h,last))<R) {
           const alpha=fade(scale(add(h,last),.5),dz);
-          wire.edge(local(last,dz),local(h,dz),alpha*(detail ? .3 : .94),detail,false);
+          wire.edge(local(last,dz),local(h,dz),alpha*(detail ? detailWeight : .94),detail,false);
         }
         last=h;
       }
@@ -58,7 +61,7 @@ function draw(pose,wire,details,volume,depth=1) {
     for(const group of details ? [posts,fine] : [posts]) for(const h of group) {
       if(!h) continue;
       const detail=group===fine;
-      const alpha=fade(h,dz+SIDE/2)*(detail ? .3 : .94);
+      const alpha=fade(h,dz+SIDE/2)*(detail ? detailWeight : .94);
       wire.edge(local(h,dz),local(h,dz+SIDE),alpha,detail,false);
     }
   }
@@ -66,7 +69,7 @@ function draw(pose,wire,details,volume,depth=1) {
 
 export const productCells={
   tint,name:'Spherical prisms',count:3,alternateCount:4,plural:'prisms',short:'3 or 4 prisms per edge',
-  description:'Six spherical squares cover each layer. Join matching corners on successive layers to form equal prisms. Three meet at each vertical edge and four at each horizontal edge. Press C, then X to compare.',
+  description:'Six spherical squares cover each layer. Join matching corners on successive layers to form equal prisms. Three meet at each vertical edge and four at each horizontal edge. Higher depth subdivides nearby prisms along the sphere and in height. Repeat and On face use the original prisms. Press C, then X to compare.',
   edge(horizontal=false) {
     return horizontal ? chart([-Math.PI*R/4,0,0]) : product.corner(SIDE/2);
   },

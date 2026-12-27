@@ -1,5 +1,5 @@
 import {boost,shift,sphereFrame} from '../curved/frame.js';
-import {subdivisionLines,subdivisionNodes} from './spherical-grid.js';
+import {gridWeights,subdivisionLines,subdivisionNodes} from './spherical-grid.js';
 import {horizon,deepHorizon} from '../depth.js';
 import {hyperbolic,spherical} from '../curved/model.js';
 import {sphericalExit} from './boundaries.js';
@@ -134,8 +134,7 @@ export const sphericalCells={
     // point ranges from 0 to π, but its camera-vector length is sin(angle)
     // and shrinks again beyond the equator.
     const haze=.72+.56/depth;
-    const ramp=(start,length)=>Math.max(0,Math.min(1,(depth-start)/length));
-    const halves=ramp(2,.75),quarters=ramp(2.75,.75),eighths=ramp(3.5,.5);
+    const {2:halves,4:quarters,8:eighths}=gridWeights(depth);
     const shade=(angle,detail)=>detail
       ? (.34-.23*halves)*Math.exp(-.94*angle*angle*haze)
       : .14+.84*Math.exp(-.51*angle*angle*haze);
