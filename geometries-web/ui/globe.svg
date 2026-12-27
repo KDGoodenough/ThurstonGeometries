@@ -1,0 +1,39 @@
+<svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg" fill="none">
+  <defs>
+    <radialGradient id="ocean" cx=".28" cy=".2" r=".82">
+      <stop stop-color="#285677"/>
+      <stop offset=".58" stop-color="#162e52"/>
+      <stop offset="1" stop-color="#0b162c"/>
+    </radialGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#cdfffa" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#62eedf" stop-opacity="0"/>
+    </radialGradient>
+    <!-- A tilted orthographic globe. Highlight two meridians 80 degrees apart. -->
+    <path id="route" d="M124.996 96.087 C124.996 59.207 104.851 22.388 80 13.224"/>
+    <g id="meridians">
+      <path d="M80 13.224 C104.851 22.388 124.996 59.207 124.996 96.087 S104.851 155.661 80 146.776"/>
+      <path d="M80 13.224 C93.22 24.12 103.94 62.86 103.94 99.73 S93.22 157.67 80 146.776"/>
+      <path d="M80 13.224 C113.48 19.02 140.62 53.62 140.62 90.5 S113.48 152.58 80 146.776"/>
+      <path d="M80 13.224 C118.08 15.24 148.94 46.78 148.94 83.65 S118.08 148.79 80 146.776"/>
+    </g>
+  </defs>
+  <circle cx="80" cy="80" r="70" fill="url(#ocean)" stroke="#77aada" stroke-width="1.1"/>
+  <g stroke="#86c0e8" stroke-opacity=".37" stroke-width=".92">
+    <use href="#meridians"/>
+    <use href="#meridians" transform="translate(160) scale(-1 1)"/>
+    <path d="M80 13.224V146.776"/>
+    <ellipse cx="80" cy="22.17" rx="35" ry="10.5"/>
+    <path d="M19.38 46.61a60.62 18.19 0 0 0 121.24 0 M19.38 113.39a60.62 18.19 0 0 0 121.24 0 M45 137.83a35 10.5 0 0 0 70 0"/>
+    <path d="M10 80a70 21 0 0 1 140 0" stroke-dasharray="3 4"/>
+  </g>
+  <path d="M10 80a70 21 0 0 0 140 0" stroke="#a9d8fa" stroke-width="1.6"/>
+  <use href="#route" stroke="#ffca78" stroke-width="2.8"/>
+  <use href="#route" transform="translate(160) scale(-1 1)" stroke="#60efd7" stroke-width="2.8"/>
+  <circle cx="80" cy="13.224" r="13" fill="url(#halo)"/>
+  <g stroke="#fff" stroke-width="1.2">
+    <circle cx="80" cy="13.224" r="3.7" fill="#fff"/>
+    <circle cx="35.004" cy="96.087" r="4.3" fill="#3fd7bd"/>
+    <circle cx="124.996" cy="96.087" r="4.3" fill="#ffb751"/>
+  </g>
+</svg>
