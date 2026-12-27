@@ -122,7 +122,7 @@
     <p>Turn on <b>Trails</b> to see the geodesic each particle follows. Length sets how much of the path stays visible, measured in distance traveled. Slide all the way right to see the <b>Full</b> path from the source.</p>
     <p>Use <b>View depth</b> in View settings to draw more cells and copies. Larger ranges and particle counts can slow the view.</p>
     <p id="movementHelp"></p>
-    <p class="touch-help">Drag the view to turn. Use the left stick to move and the two buttons on the right to go up or down.</p>
+    <p class="touch-help">Move with the left stick and look around with the right. Push farther to turn faster. Release to stop turning. You can also drag the view. Hold the up or down button to change height.</p>
     <p>In <b>Place point</b>, choose a distance and click or tap the view. Scroll to adjust the distance.<span id="helpSurface" hidden> Choose <b>On grid</b> for the surface.</span> <b>On face</b> places a point on the first cell wall along your line of sight.</p>
     <p><b>Repeat</b> places a smaller copy of every point in each cell. Distant copies fade. Select a dot to highlight its family. Select a copy to see its own coordinates or find the original. Only originals are saved.</p>
     <p id="repeatMethod"></p>
@@ -139,11 +139,15 @@
   </div>
   <div id="toast" class="glass" role="status" hidden></div>
 
-  <div id="touch">
-    <div id="stick" aria-label="Move"><span></span></div>
-    <div id="lift"><button data-icon="up" aria-label="Ascend" class="glass"></button><button data-icon="down" aria-label="Descend" class="glass"></button></div>
-  </div>
   <footer>
+    <div id="touch" role="group" aria-label="Touch controls">
+      <div id="stick" class="thumbstick" role="group" aria-label="Move"><span data-icon="move"></span></div>
+      <div id="lift">
+        <button data-icon="up" aria-label="Ascend" class="glass"></button>
+        <button data-icon="down" aria-label="Descend" class="glass"></button>
+      </div>
+      <div id="lookStick" class="thumbstick" role="group" aria-label="Look around"><span data-icon="look"></span></div>
+    </div>
     <div id="placement" class="glass" hidden>
       <label id="distance"><span title="Distance from the camera along the viewing ray">Distance</span><input id="depth" type="range" min=".5" max="30" step=".5" value="8"><output for="depth">8</output></label>
       <span id="gridInfo" hidden>Click the grid to place a point</span>
@@ -247,7 +251,7 @@
         <h2>How to explore</h2>
         <dl class="intro-guide">
           <div><dt data-icon="globe">Geometry</dt><dd>Choose a space at the top left<span class="intro-keys"> or press <span style="white-space:nowrap">1–8</span></span>.</dd></div>
-          <div><dt data-icon="explore">Explore</dt><dd>Drag to look around. <span class="intro-keys">Use WASD to move, Q to go down and E to go up.</span><span class="intro-touch">Use the stick to move and the two buttons to go up or down.</span></dd></div>
+          <div><dt data-icon="explore">Explore</dt><dd>Drag to look around. <span class="intro-keys">Use WASD to move, Q to go down and E to go up.</span><span class="intro-touch">Use the left stick to move, the right stick to look around and the arrow buttons to go up or down.</span></dd></div>
           <div><dt data-icon="add">Place point</dt><dd>Choose a distance, then tap or click to leave a dot. Find it again under <b>Points</b>.</dd></div>
           <div><dt data-icon="cube">3D tiling</dt><dd>Show the edges of the shapes, called cells, that fit together to fill space.</dd></div>
           <div><dt data-icon="repeat">Repeat</dt><dd>Copy your dots and waves into the other cells.</dd></div>
