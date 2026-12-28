@@ -4,7 +4,7 @@ import {horizon,deepHorizon} from '../depth.js';
 import {hyperbolic,spherical} from '../curved/model.js';
 import {sphericalExit} from './boundaries.js';
 
-import {normals,reflect,ratio,stacks,stackEdges} from './hyperbolic-stacks.js';
+import {normals,reflect,ratio,stacks,stackEdges,maxReach} from './hyperbolic-stacks.js';
 export {normals,reflect};
 const axes=[0,1,2], signs=[-1,1];
 const inner=hyperbolic.inner;
@@ -111,8 +111,8 @@ export function sphericalMesh() {
     for(const other of [1,2,4,8]) if(other>bit && !(i&other)) {
       const c=vertices[i+other],d=vertices[i+other+bit];
       const points=[];
-      for(let i=1;i<8;i++) {
-        const t=i/8;
+      for(let i=1;i<6;i++) {
+        const t=i/6;
         for(const [p,q] of [[a,b],[c,d],[a,c],[b,d]]) points.push(normalizeS(linear(p,1-t,q,t)));
       }
       faces.push({mid:normalizeS(linear(a,1,d,1)),points});
@@ -121,7 +121,7 @@ export function sphericalMesh() {
   return {edges,faces,vertices};
 }
 const sphereMesh=sphericalMesh();
-const volumeLines=subdivisionLines(8),volumeNodes=subdivisionNodes(4);
+const volumeLines=subdivisionLines(6),volumeNodes=subdivisionNodes(4);
 
 export const sphericalCells={
   tint:'#c9aeff',name:'Spherical cubes',count:3,plural:'cubes',short:'3 cubes per edge',
@@ -134,7 +134,7 @@ export const sphericalCells={
     // point ranges from 0 to π, but its camera-vector length is sin(angle)
     // and shrinks again beyond the equator.
     const haze=.72+.56/depth;
-    const {2:halves,4:quarters,8:eighths}=gridWeights(depth);
+    const {2:halves,4:quarters,6:sixths}=gridWeights(depth);
     const shade=(angle,detail)=>detail
       ? (.34-.23*halves)*Math.exp(-.94*angle*angle*haze)
       : .14+.84*Math.exp(-.51*angle*angle*haze);
@@ -145,11 +145,11 @@ export const sphericalCells={
       const shades={
         2:d=>halves*(.11+.69*Math.exp(-.45*d*d*haze)),
         4:d=>quarters*(.075+.54*Math.exp(-.5*d*d*haze)),
-        8:d=>eighths*(.035+.31*Math.exp(-.56*d*d*haze))
+        6:d=>sixths*(.035+.31*Math.exp(-.56*d*d*haze))
       };
       const angle=p=>Math.acos(Math.max(-1,Math.min(1,spherical.inner(pose.position,p))));
       for(const {a,b,mid,level} of volumeLines) {
-        if((level===4 && !quarters) || (level===8 && !eighths)) continue;
+        if((level===4 && !quarters) || (level===6 && !sixths)) continue;
         const lineShade=shades[level];
         wire.edge(vector(a),vector(b),lineShade(angle(mid)),false,false,lineShade);
       }
@@ -174,7 +174,7 @@ export const sphericalCells={
 // cubes toward their vanishing points. Never expand an entire distant shell.
 const fullEdgeRange=3.8;
 function drawStacks(pose,wire,mesh,reach) {
-  const edges=mesh.stacks??=stackEdges(mesh.seed,2*fullEdgeRange);
+  const edges=mesh.stacks??=stackEdges(mesh.seed);
   const start=fullEdgeRange-.45,near=Math.cosh(start),far=Math.cosh(reach);
   const blend=Math.min(1,(reach-fullEdgeRange)/.5);
   for(const {frame,local,axis,weight} of stacks(pose.position)) {
@@ -217,6 +217,6 @@ export const hyperbolicCells={
         }
       }
     }
-    if(depth>2) drawStacks(pose,wire,mesh,deepHorizon(depth,3,fullEdgeRange));
+    if(depth>2) drawStacks(pose,wire,mesh,deepHorizon(depth,3,fullEdgeRange,maxReach));
   }
 };

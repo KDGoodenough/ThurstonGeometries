@@ -1,4 +1,4 @@
-import {horizon} from '../depth.js';
+import {deepHorizon,lieDepth} from '../depth.js';
 import {frame} from '../euclidean/model.js';
 import {S,model,endpoint,logarithm} from './model.js';
 
@@ -15,11 +15,24 @@ export function reduce(p) {
   return translate(p,-i,-Math.floor(p[1]/S),-Math.floor((p[2]-i*p[1])/S));
 }
 
-const reach=2.85*S;
+// Thin the outer shell using fixed world columns. Whole layers stay
+// together as the observer crosses a face. Keep every nearby copy.
+export function columnLimit(i,j,full,radius) {
+  if(radius<=full || ((i|j)&1)===0) return radius;
+  return Math.min(radius,full+((i-j)&1 ? .35 : 1));
+}
+
+// In units of S, excess rise is w plus the swept area of a circular
+// arc with horizontal length u. Its area is at most u²/(2π), attained
+// on a semicircle. Substitute u² <= r²-w² and complete the square.
+export const maxRise=r=>(r*r+Math.PI**2)/(2*Math.PI);
+
+const reach=2.85*S,weights=new WeakMap();
 export const repeat={
   reach,isSource:model.samePoint,
   explanation:'Each cell gets a copy. Move one cell along X and the Z coordinate shifts by Y. The order of X and Y steps changes the final height.',
-  range:depth=>horizon(depth,reach,4.35*S),
+  range:depth=>deepHorizon(depth,reach,4.35*S,lieDepth),
+  detailOpacity:p=>weights.get(p)??1,
   prepare([x,y,z],depth=1,view) {
     const local=view && frame(view.pose).local;
     const reach=this.range(depth),n=Math.floor(reach/S+.5);
@@ -29,19 +42,28 @@ export const repeat={
       for(let i=i0-n;i<=i0+n;i++) for(let j=j0-n;j<=j0+n;j++) {
         const a=p[0]+S*i,b=p[1]+S*j;
         const dx=a-x,dy=b-y;
-        if(dx*dx+dy*dy>reach*reach) continue;
+        const limit=depth<=2 ? reach : S*columnLimit(Math.round(a/S),Math.floor(b/S),4.35,reach/S);
+        if(dx*dx+dy*dy>limit*limit) continue;
         const excess=p[2]+i*p[1]-z-(a+x)*dy/(2*S);
         // For a path of length L, excess rise is bounded by the vertical
         // travel plus horizontal swept area/S, at most L + L²/(4S).
-        const bound=reach+reach*reach/(4*S);
+        const bound=depth<=2 ? reach+reach*reach/(4*S) : S*maxRise(limit/S);
         for(let k=Math.ceil((-bound-excess)/S);k<=(bound-excess)/S;k++) {
           const v=logarithm(dx,dy,excess+k*S);
-          if(!v || v[0]**2+v[1]**2+v[2]**2>reach**2) continue;
+          if(!v) continue;
+          const d2=v[0]**2+v[1]**2+v[2]**2;
+          if(d2>limit**2) continue;
           if(local) {
             const [u,vv,w]=local(v),{cx,cy,f}=view.lens;
             if(w<=0 || Math.abs(u)*f>w*(cx+20) || Math.abs(vv)*f>w*(cy+20)) continue;
           }
-          result.push(translate(p,i,j,k));
+          const q=translate(p,i,j,k);
+          if(depth>2 && d2>(4.35*S)**2) {
+            const d=Math.sqrt(d2);
+            const fade=limit<reach ? Math.min(1,(limit-d)/(.35*S)) : 1;
+            weights.set(q,fade*(4.35*S/d)**1.5);
+          }
+          result.push(q);
         }
       }
       return result;

@@ -1,10 +1,6 @@
-// Depth is a relative display setting. Above 1, each geometry extends
-// the range at its own rate. A hyperbolic ball gains cells
-// exponentially, and Sol's inverse projection has a finite working radius.
-// Nil, Sol and the SL₂ cover use their original local neighborhoods.
-export function maximumDepth(space) {
-  return ['nil','sol','sl2'].includes(space) ? 2 : 4;
-}
+// At slider position 4, Nil, Sol and the SL₂ cover share a world-space
+// horizon. Each geometry retains its own distance curve at lower settings.
+export const lieDepth=60;
 
 export function horizon(depth=1,normal,extended=2*normal) {
   return depth<=1 ? normal*depth : normal+(extended-normal)*Math.min(1,depth-1);

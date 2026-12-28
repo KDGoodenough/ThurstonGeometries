@@ -1,3 +1,4 @@
+import {lieDepth} from '../depth.js';
 import {L,H,planar} from './frame.js';
 import {twoRings} from '../patterns.js';
 import {add,sub,dot,norm,unit,scale,clamp} from '../../core/vector.js';
@@ -41,7 +42,7 @@ function move(pose,{right=0,lift=0,forward=0}) {
 export const copyImages=new WeakMap();
 function images(pose,p) {
   const cached=copyImages.get(p);
-  const v=cached?.eye===pose.position ? cached.velocity : inverse(relative(pose.position,p));
+  const v=cached?.eye===pose.position ? cached.velocity : inverse(relative(pose.position,p),false,lieDepth/R);
   if(!v || norm(v)<1e-10) return [];
   return [{direction:unit(local(pose,v)),distance:R*norm(v)}];
 }
@@ -90,6 +91,8 @@ const examples=twoRings(4,(a,level)=>{
 },Math.PI/4);
 
 export const model={
+  // range bounds the dense grid and wave particles. Saved points are
+  // projected individually, so they can use the full sight distance.
   id:'sol-v1',name:'Sol',axes:['X','Y','Z'],exampleName:'Paired Sol squares',examples,R,range:R*range,
   home,turn,move,pointAt,images,focus,mix:interpolate,chartAxes,
   reverse:pose=>turn(pose,Math.PI,0),

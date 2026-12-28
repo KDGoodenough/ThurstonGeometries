@@ -1,42 +1,43 @@
-// The boundary of a cube projects radially to S², and the boundary of a
-// four-cube projects to S³. Both grids reveal the same nested levels.
+// Radially project the boundary of a cube to S² or a four-cube to S³.
+// Each pair is a face coordinate and the first subdivision that uses it.
+// At maximum depth the six equal intervals are 4/3 as wide as eighths.
+// Retain the outer pair in the four-interval preview, so the grid grows
+// without shifting any existing lines or the points attached to them.
+export const sphericalOffset=2/3;
+const knots=[[-1,1],[-sphericalOffset,4],[-1/3,6],[0,2],[1/3,6],[sphericalOffset,4],[1,1]];
+export const verticalIntervals={1:1,2:2,4:4,6:8};
+
 export function gridWeights(depth) {
   const ramp=(start,length)=>Math.max(0,Math.min(1,(depth-start)/length));
-  return {1:1,2:ramp(2,.75),4:ramp(2.75,.75),8:ramp(3.5,.5)};
+  return {1:1,2:ramp(2,.75),4:ramp(2.75,.75),6:ramp(3.5,.5)};
 }
 
 export function sphericalDivisions(depth) {
   const weights=gridWeights(depth);
-  return [8,4,2,1].find(n=>weights[n]>0);
+  return [6,4,2,1].find(n=>weights[n]>0);
 }
 
-// A coarser line is also a line of every finer dyadic subdivision.
-// Give it the weight of the first grid it appears in.
-export function gridLevel(index,n) {
-  while(n>1 && index.every(t=>t%2===0)) {
-    n/=2;
-    index=index.map(t=>t/2);
-  }
-  return n;
+export function verticalDivisions(depth) {
+  return verticalIntervals[sphericalDivisions(depth)];
 }
 
 // Enumerate just the boundary, eliminating duplicate nodes and lines at
 // shared faces. The original tiling supplies the level-one corners.
 function boundary(n,dimensions,visit,includeCorners=false) {
-  const index=[];
-  function walk(outer) {
-    if(index.length===dimensions) {
-      if(outer && (includeCorners || outer<dimensions))
-        visit(index.map(t=>2*t/n-1),gridLevel(index,n));
+  const axis=knots.filter(([,level])=>level<=n);
+  const point=[];
+  function walk(outer,level) {
+    if(point.length===dimensions) {
+      if(outer && (includeCorners || outer<dimensions)) visit(point,level);
       return;
     }
-    for(let i=0;i<=n;i++) {
-      index.push(i);
-      walk(outer+Number(i===0 || i===n));
-      index.pop();
+    for(const [t,first] of axis) {
+      point.push(t);
+      walk(outer+Number(first===1),Math.max(level,first));
+      point.pop();
     }
   }
-  walk(0);
+  walk(0,1);
 }
 
 const normalize=p=>{

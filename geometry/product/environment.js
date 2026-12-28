@@ -1,3 +1,4 @@
+import {subdivisionLines} from '../volume/spherical-grid.js';
 import {drawInterior} from './grid.js';
 import {add,sub,norm,unit,scale,clamp} from '../../core/vector.js';
 import {paintCompass} from '../../render/compass.js';
@@ -20,7 +21,7 @@ const corners=mesh.vertices.map(base);
 const mids=mesh.edges.map(({mid})=>base(mid));
 const arcs=mesh.edges.map(({a,b})=>sample(base(a),base(b),32));
 const lines=mesh.faces.flatMap(f=>f.details.map(([a,b])=>sample(base(a),base(b),14)));
-const sparse=lines.filter((_,i)=>[2,3,6,7,10,11].includes(i%14));
+const sparse=subdivisionLines(4,3).map(({a,b})=>sample(a,b,12));
 
 // A geodesic in the product has two constant speeds. A horizontal arc
 // generally projects to a curve, so sample before taking the spherical

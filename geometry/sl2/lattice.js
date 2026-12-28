@@ -1,6 +1,6 @@
 import {pentagon} from '../patterns.js';
-import {horizon} from '../depth.js';
-import {viewTest} from '../h2r/sampling.js';
+import {deepHorizon,lieDepth} from '../depth.js';
+import {groupColumns,sampleColumns,viewTest,fadeCopy,detailOpacity} from '../h2r/sampling.js';
 import {PERIOD,R,translate,relative,logOrigin,slModel,frame} from './model.js';
 
 // Lift a regular right-angled pentagon reflection tiling through the
@@ -10,10 +10,10 @@ export {PERIOD};
 const step=2*Math.PI/5;
 const d=Math.tanh(pentagon.inradius);
 const radius=Math.tanh(pentagon.radius/2);
-const identity={center:[0,0,0],sign:1};
+const identity={center:[0,0,0],sign:1,label:0};
 const n5=[0,1,2,3,4];
 const normals=n5.map(i=>[Math.cos(step*i),Math.sin(step*i)]);
-export const mirrors=normals.map(([x,y],i)=>({center:[d*x,d*y,Math.PI+2*i*step],sign:-1}));
+export const mirrors=normals.map(([x,y],i)=>({center:[d*x,d*y,Math.PI+2*i*step],sign:-1,label:1<<i}));
 
 // Frame = lifted disk translation, angle of derivative, orientation sign.
 // On a reversing map both the base tangent and fibre angle are reflected.
@@ -26,7 +26,7 @@ export function inverse({center,sign,offset=0},p) {
   const a=Math.cos(center[2]),b=Math.sin(center[2]);
   return [a*x+b*y,sign*(a*y-b*x),sign*(t-offset)];
 }
-const compose=(a,b)=>({center:apply(a,b.center),sign:a.sign*b.sign});
+const compose=(a,b)=>({center:apply(a,b.center),sign:a.sign*b.sign,label:a.label^b.label});
 const mod=t=>t-PERIOD*Math.round(t/PERIOD);
 const key=([x,y])=>Math.round(x*1e8)+','+Math.round(y*1e8);
 const violation=([x,y],[a,b])=>2*(a*x+b*y)-d*(1+x*x+y*y);
@@ -64,6 +64,14 @@ function cells(depth) {
   if(depth<=1) return entries;
   return farther??=patch(extended+1.75);
 }
+let groups;
+function distantColumns(point,world,full,radius) {
+  groups??=groupColumns(patch(lieDepth/R+1.75));
+  const [u,v]=point,h=(1-u*u-v*v)/2;
+  return sampleColumns(groups,world.label,full,radius,({center:[x,y]},ch)=>
+    (x-u)**2+(y-v)**2<=(ch-1)*h*(1-x*x-y*y));
+}
+
 // The disk radial direction is orthogonal to the fibre and azimuth.
 // On that remaining plane |dt| <= sqrt(2) times speed. Thus, for base
 // distance r and relative turn t, distance² >= r² + t²/2.
@@ -77,7 +85,8 @@ const reach=2.75*R;
 export const repeat={
   reach,isSource:same,
   explanation:'Each cell carries the directions of its hyperbolic pentagon with it. Four vertical steps add one full turn. That turn leads to a different point in this covering space.',
-  range:depth=>horizon(depth,reach,extended*R),
+  range:depth=>deepHorizon(depth,reach,extended*R,lieDepth),
+  detailOpacity,
   prepare(eye,depth=1,view) {
     const reach=this.range(depth);
     const cutoff=Math.tanh(reach/(2*R))**2;
@@ -85,26 +94,28 @@ export const repeat={
     const {point,world}=fold(eye);
     const visible=view && viewTest(view);
     const localRay=visible && camera(view.pose,world,point);
-    const frames=cells(depth);
+    const frames=depth<=2 ? cells(depth).map(cell=>({cell,limit:reach/R})) :
+      distantColumns(point,world,extended,reach/R);
     return source=>{
       const local=fold(source).point;
       const out=[],seen=new Set();
-      for(const cell of frames) {
+      for(const {cell,limit} of frames) {
         const [x,y,t]=apply(cell,local);
         const [u,v,w]=relative(point,[x,y,t]);
         if(u*u+v*v>cutoff) continue;
         // |dt| <= sqrt(2) times normalized path length in this chart.
         const first=mod(w);
-        const turn=turnLimit(u*u+v*v,reach/R);
+        const turn=turnLimit(u*u+v*v,limit);
         for(let k=-layers;k<=layers;k++) {
           const height=first+k*PERIOD;
           if(Math.abs(height)>turn+1e-9) continue;
           const ray=logOrigin([u,v,height]),distance=Math.hypot(...ray);
-          if(distance>reach+1e-9 || (visible && !visible(...localRay(ray)))) continue;
+          if(distance>limit*R+1e-9 || (visible && !visible(...localRay(ray)))) continue;
           const id=key([x,y])+','+Math.round(height*1e8);
           if(seen.has(id)) continue;
           seen.add(id);
-          out.push(apply(world,[x,y,t+Math.round((height-w)/PERIOD)*PERIOD]));
+          const p=apply(world,[x,y,t+Math.round((height-w)/PERIOD)*PERIOD]);
+          out.push(fadeCopy(p,distance/R,limit,reach/R));
         }
       }
       return out;
@@ -170,23 +181,70 @@ function camera(pose,world,point) {
 export function draw(pose,wire,details,depth=1) {
   const {point,world}=fold(pose.position);
   const local=camera(pose,world,point);
-  const radius=horizon(depth,2.55,3.35),max=radius*R;
+  const radius=deepHorizon(depth,2.55,3.35,lieDepth/R),max=radius*R;
   const maxAngle=Math.SQRT2*radius,maxDisk=Math.tanh(radius/2)**2;
   const steps=Math.ceil(maxAngle/.28),layers=Math.floor(maxAngle/PERIOD+.5);
-  function project(p) {
-    const q=relative(point,p);
+  function project(p,limit=radius,q=relative(point,p)) {
     if(Math.abs(q[2])>maxAngle || q[0]*q[0]+q[1]*q[1]>maxDisk) return null;
-    const ray=logOrigin(q),d=Math.hypot(...ray);
-    if(d>=max) return null;
-    return {v:local(ray),alpha:(1-(d/max)**1.65)**1.6};
+    const [x,y,z]=logOrigin(q);
+    const d=Math.hypot(x,y,z);
+    if(d>=limit*R) return null;
+    const v=local([x,y,z]);
+    const falloff=limit===radius ? 1 : Math.min(1,(limit-d/R)/.4);
+    return {v,alpha:falloff*(1-(d/max)**1.65)**1.6};
   }
   function line(a,b,detail) {
-    if(a && b) wire.edge(a.v,b.v,(a.alpha+b.alpha)*(detail ? .14 : .43),detail,false);
+    if(a && b && (depth<=2 || a.v[2]>0 || b.v[2]>0)) wire.edge(a.v,b.v,(a.alpha+b.alpha)*(detail ? .14 : .43),detail,false);
   }
   const near=([x,y],r)=>{
     const u=x-point[0],v=y-point[1];
     return u*u+v*v<Math.sinh(r/2)**2*(1-x*x-y*y)*(1-point[0]**2-point[1]**2);
   };
+  if(depth>2) {
+    // At great depth the full eight-piece arcs cost more than the
+    // foreground combined. Sample each nearby curve finely and keep
+    // endpoints and midpoints as its angular size decreases.
+    const posts=new Map();
+    for(const {cell,limit} of distantColumns(point,world,3.35,radius)) {
+      const stride=near(cell.center,1.5) ? 1 : near(cell.center,2.7) ? 2 : 4;
+      for(const arc of arcs) {
+        const mid=apply(cell,arc[4]);
+        if(!near(mid,limit+.55)) continue;
+        const id=key(mid);
+        if(details && near(mid,1.85)) posts.set(id,{p:mid,detail:true,limit:Math.min(limit,3.35)});
+        const points=[];
+        for(let i=0;i<arc.length;i+=stride) {
+          const p=i===4 ? mid : apply(cell,arc[i]);
+          const q=relative(point,p),r2=q[0]*q[0]+q[1]*q[1];
+          if(i===0 && (posts.get(key(p))?.limit??0)<limit) posts.set(key(p),{p,limit});
+          points.push({q,maxTurn:turnLimit(r2,limit)});
+        }
+        const offset=-Math.round(points[4/stride].q[2]/PERIOD);
+        for(let k=offset-layers;k<=offset+layers;k++) {
+          const height=k*PERIOD;
+          let prev=null;
+          for(const sample of points) {
+            const {q:[x,y,t],maxTurn}=sample;
+            const next=Math.abs(t+height)<=maxTurn ? project(null,limit,[x,y,t+height]) : null;
+            line(prev,next,false);
+            if(next && sample===points[0]) wire.node(next.v,next.alpha);
+            prev=next;
+          }
+        }
+      }
+    }
+    for(const {p,detail=false,limit} of posts.values()) {
+      const [x,y]=relative(point,p),t=turnLimit(x*x+y*y,limit);
+      const step=near(p,2.3) ? .28 : .56;
+      let prev=null;
+      for(let i=-Math.floor(t/step);i*step<=t;i++) {
+        const next=project(null,limit,[x,y,i*step]);
+        line(prev,next,detail);
+        prev=next;
+      }
+    }
+    return;
+  }
   const {posts,byCenter}=mesh(depth);
   // Each shared vertical post is drawn only once. Its projection usually
   // curves, so trace the entire fibre through the nearby layer range.

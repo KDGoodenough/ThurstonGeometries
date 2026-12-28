@@ -1,8 +1,8 @@
-import {sphericalDivisions} from './geometry/volume/spherical-grid.js';
+import {sphericalDivisions,verticalDivisions} from './geometry/volume/spherical-grid.js';
 import {geometries} from './geometry/index.js';
 import {readRoute,writeRoute,supportsSurface,SHOW_HOLONOMY} from './core/views.js';
 import {createLab} from './experiments/lab.js';
-import {radiusFor,maximumDepth} from './geometry/depth.js';
+import {radiusFor} from './geometry/depth.js';
 import {clamp} from './core/vector.js';
 import {Points,pointName} from './core/points.js';
 import {palette} from './render/palette.js';
@@ -27,9 +27,6 @@ let cornerView=false, priorCamera=null;
 const cameras=new Map();
 const defaults={grid:true,details:true,guides:true,labels:true,position:true,fov:62,speed:4,viewDepth:Number($('viewDepth').max)};
 const settings={...defaults};
-// Switching to a shorter-range geometry must not reduce the requested
-// depth when the user returns to a space with a longer range.
-let preferredDepth=defaults.viewDepth;
 const viewport=new Viewport(model,environment,$('world'),$('backdrop'),$('gizmo'),$('film'));
 const home=()=>model.home(innerWidth/innerHeight);
 let storage;
@@ -185,10 +182,7 @@ function changeHistory(key) {
   toast(key==='undo'?'Undone':'Redone');
 }
 function updateDepth() {
-  const slider=$('viewDepth'),max=maximumDepth(active);
-  settings.viewDepth=Math.min(preferredDepth,max);
-  slider.max=max;
-  slider.value=settings.viewDepth;
+  const slider=$('viewDepth');
   const reach=radiusFor(geometries[active].repeat,settings.viewDepth);
   const n=sphericalDivisions(settings.viewDepth);
   const value=Number.isFinite(reach) ? reach.toFixed(1)+' units' : n===1 ? 'All 8 cells' : (8*n**3).toLocaleString('en-US')+' subcells';
@@ -200,8 +194,8 @@ function updateDepth() {
       : 'Each spherical cube is divided into '+n+' × '+n+' × '+n+' smaller cells. Dots still repeat in the eight original cubes.';
   } else if(active==='product') {
     hint=n===1 ? 'Increase depth to divide each spherical prism into smaller cells.'
-      : 'Each nearby prism is divided into '+n+' × '+n+' × '+n+' smaller cells. Dots still repeat in the original prisms.';
-  } else if(active==='hyperbolic' || active==='h2r') {
+      : 'Each nearby prism is divided into '+n+' × '+n+' × '+verticalDivisions(settings.viewDepth)+' smaller cells. Dots still repeat in the original prisms.';
+  } else if(['hyperbolic','h2r','nil','sol','sl2'].includes(active)) {
     hint='Range for repeated dots. Distant cells may be sampled more sparsely. Lower depth for smoother movement.';
   }
   $('depthInfo').textContent=hint;
@@ -392,7 +386,6 @@ window.addEventListener('hashchange',()=>{
 });
 bindColors(color,c=>{color=c;redraw=true;});
 const syncSettings=bindSettings(settings,defaults,key=>{
-  if(key==='viewDepth' || key==='defaults') preferredDepth=settings.viewDepth;
   if(key==='fov' || key==='defaults') resize();
   updateDepth();
   if(!settings.grid && onGrid) toggleGrid();

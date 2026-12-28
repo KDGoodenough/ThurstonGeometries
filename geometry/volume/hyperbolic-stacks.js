@@ -40,6 +40,9 @@ export function neighbor(p,t) {
 // cubes on the geodesics through opposite face centers that pass near the
 // observer. Every cube and every copy is a genuine image under the same
 // face pairings. The number of samples now grows linearly with the range.
+// Draw edges and point images to the same 110-world-unit horizon.
+// Translations here use units of the curvature radius.
+export const maxReach=110/hyperbolic.R;
 const axisRadius=2.2;
 const outer=Math.cosh(axisRadius),fadeSpan=outer-Math.cosh(axisRadius-.30);
 const identity=Array.from({length:4},(_,j)=>Array.from({length:4},(_,i)=>Number(i===j)));
@@ -101,8 +104,8 @@ export function combine([x,y,z,w],p) {
 // Carry a local point along the positive and negative halves of a stack.
 // After each crossing, leave by the face opposite the entrance. Include
 // a circumradius at either end for points away from their cell centers.
-function stackImages(axis,reach,visit) {
-  const steps=Math.ceil((reach+circumradius+halfStep)/(2*halfStep));
+function stackImages(axis,visit) {
+  const steps=Math.ceil((maxReach+circumradius+halfStep)/(2*halfStep));
   visit(p=>p,0);
   for(const sign of [-1,1]) {
     const path=[];
@@ -134,18 +137,18 @@ function representative(p) {
     return 0;
   })[0];
 }
-export function stackCopies(source,maxReach) {
+export function stackCopies(source) {
   const p=representative(source);
   return [0,1,2].map(axis=>{
     const out=[];
-    stackImages(axis,maxReach,apply=>out.push(apply(p)));
+    stackImages(axis,apply=>out.push(apply(p)));
     return out;
   });
 }
-export function stackEdges(seed,maxReach) {
+export function stackEdges(seed) {
   return [0,1,2].map(axis=>{
     const out=[];
-    stackImages(axis,maxReach,(apply,entrance)=>{
+    stackImages(axis,(apply,entrance)=>{
       for(const {mid,points} of seed) {
         // The preceding cell already supplied the four entrance edges.
         if(entrance && Math.sign(entrance)*mid[Math.abs(entrance)-1]>1e-9) continue;

@@ -1,3 +1,4 @@
+import {sphericalOffset} from '../volume/spherical-grid.js';
 import {twoRings} from '../patterns.js';
 import {add,sub,dot,scale,norm,unit,clamp} from '../../core/vector.js';
 
@@ -34,7 +35,9 @@ function turn(pose,yaw,pitch) {
           pitch:clamp(pose.pitch+pitch,-PI/2,PI/2)};
 }
 function reverse(pose) {return turn(pose,PI,-2*pose.pitch);}
-function home() {return focus(chart([0,0,1.1*SIDE]),[0,1,0,SIDE/2]);}
+// Look down on the two wider squares so their corners remain separate
+// and clear the screen edges even on a narrow phone.
+function home() {return focus(chart([0,0,1.6*SIDE]),[0,1,0,SIDE/2]);}
 function corner(height=10) {
   const p=chart([-PI*R/4,R*Math.asin(1/Math.sqrt(3)),height]);
   return {...p,pitch:-PI/2};
@@ -124,10 +127,11 @@ function interpolate(a,b,t) {
   return turn(travel(a,scale(delta,t),height*t),yaw*t,(b.pitch-a.pitch)*t);
 }
 
-// The +Y cube face projects to a spherical tile. Halve its planar
-// offsets before projecting, and place the rings at the quarter heights.
+// Align both squares with matching grid vertices on the +Y cube face.
+// The two heights are independent of the spherical subdivision.
+const ringRadius=Math.SQRT2*sphericalOffset;
 const examples=twoRings(4,(a,level)=>[
-  ...unit([Math.SQRT1_2*Math.cos(a),1,Math.SQRT1_2*Math.sin(a)]), SIDE*(.5+level/4)
+  ...unit([ringRadius*Math.cos(a),1,ringRadius*Math.sin(a)]), SIDE*(.5+level/4)
 ],PI/4);
 
 export const product={

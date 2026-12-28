@@ -1,21 +1,24 @@
 import {unit,add,scale} from '../../core/vector.js';
-import {subdivisionLines,subdivisionNodes,gridLevel,gridWeights} from '../volume/spherical-grid.js';
+import {subdivisionLines,subdivisionNodes,verticalIntervals,gridWeights} from '../volume/spherical-grid.js';
 import {horizontalLog,localFrame,R,SIDE} from './model.js';
 
 // A prism is a spherical square times an interval. Split each factor,
 // then cross all the horizontal arcs with the new heights and all the
 // spherical grid vertices with the vertical line. Shared edges occur once.
-const n=8;
+const n=6;
 const arcs=subdivisionLines(n,3,true).map(({a,b,level})=>({
   level,points:Array.from({length:2*n+1},(_,i)=>unit(add(scale(a,2*n-i),scale(b,i))))
 }));
 const posts=subdivisionNodes(n,3);
-const heights=Array.from({length:n},(_,i)=>gridLevel([i],n));
+// Six intervals on a spherical axis still correspond to eight in height.
+const layers=verticalIntervals[n];
+const heights=Array.from({length:layers},(_,i)=>
+  [1,2,4,6].find(level=>i%(layers/verticalIntervals[level])===0));
 
 // Keep the original walls visible through the full depth. Finer grids
 // fade sooner so that they don't hide the view down the line factor.
-const limits={2:5.5*SIDE,4:3.75*SIDE,8:2.55*SIDE};
-const strength={2:.67,4:.46,8:.30};
+const limits={2:5.5*SIDE,4:3.75*SIDE,6:2.55*SIDE};
+const strength={2:.67,4:.46,6:.30};
 
 export function drawInterior(pose,wire,depth) {
   const weights=gridWeights(depth);
@@ -31,14 +34,14 @@ export function drawInterior(pose,wire,depth) {
   const at=([x,y,z],dz)=>[x,y+up*dz,z+forward*dz];
   const base=Math.round(eye[3]/SIDE)*SIDE-eye[3];
   const levels={};
-  for(const level of [2,4,8]) {
-    const limit=limits[level],step=SIDE/level,rows=[];
+  for(const level of [2,4,6]) {
+    const limit=limits[level],step=SIDE/verticalIntervals[level],rows=[];
     levels[level]=rows;
     if(!weights[level]) continue;
     // Combine all arc and height levels. A midpoint of a coarse arc
     // inserted at a new height still belongs to the finer grid.
     for(let k=Math.ceil((-limit-base)/step);k<=(limit-base)/step;k++) {
-      const rowLevel=heights[Math.abs(k)*(n/level)%n];
+      const rowLevel=heights[Math.abs(k)*(layers/verticalIntervals[level])%layers];
       const dz=base+k*step;
       rows.push({dz,rowLevel,z2:dz*dz});
     }
@@ -60,7 +63,7 @@ export function drawInterior(pose,wire,depth) {
     const samples=points.map(project);
     // Each line and height pair belongs to just one subdivision level.
     const rows=[];
-    for(const fine of [2,4,8]) if(fine>=level)
+    for(const fine of [2,4,6]) if(fine>=level)
       for(const row of levels[fine]) if(Math.max(level,row.rowLevel)===fine) rows.push(row);
     for(let i=1;i<samples.length;i++) {
       const a=samples[i-1],b=samples[i];
@@ -82,7 +85,7 @@ export function drawInterior(pose,wire,depth) {
     if(!v) continue;
     const h2=v[0]**2+v[1]**2+v[2]**2;
     for(const {dz,z2} of levels[level]) {
-      const step=SIDE/level;
+      const step=SIDE/verticalIntervals[level];
       if(lens && (outside(v,dz) & outside(v,dz+step))) continue;
       const opacity=fade(level,h2+(dz+step/2)**2);
       if(opacity>.012) wire.edge(at(v,dz),at(v,dz+step),opacity,false,false);

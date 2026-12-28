@@ -1,7 +1,7 @@
 import {deepHorizon} from '../depth.js';
 import {hyperbolic as H} from '../curved/model.js';
 import {boost,shift} from '../curved/frame.js';
-import {faces as axes,normal,neighbor,relabel,stacks,stackCopies,combine} from '../volume/hyperbolic-stacks.js';
+import {faces as axes,normal,neighbor,relabel,stacks,stackCopies,combine,maxReach} from '../volume/hyperbolic-stacks.js';
 export {neighbor,relabel};
 export function unstep(p,t) {
   return neighbor(p,relabel(t,t));
@@ -12,6 +12,10 @@ export function unstep(p,t) {
 export function foldPoint(p,steps) {
   let q=boost(p,-shift);
   for(let i=0;i<100;i++) {
+    // A copy at 11 curvature radii has coordinates around 30,000.
+    // Rebuild its time coordinate at each step so a tiny norm error
+    // cannot grow into a different face choice near the seed cube.
+    q[3]=Math.hypot(1,q[0],q[1],q[2]);
     let violation=1e-10,face=0;
     for(const t of axes) {
       const d=H.inner(q,normal(t));
@@ -21,8 +25,6 @@ export function foldPoint(p,steps) {
     q=unstep(q,face);
     steps?.push(face);
   }
-  // Recover the time component after large Lorentz boosts.
-  q[3]=Math.hypot(1,q[0],q[1],q[2]);
   return q;
 }
 function unfold(q,steps) {
@@ -78,10 +80,13 @@ export const hyperbolicRepeat={
     const x=p[0]-q[0],y=p[1]-q[1],z=p[2]-q[2],w=p[3]-q[3];
     return x*x+y*y+z*z-w*w<4e-12;
   },
-  range:depth=>H.R*deepHorizon(depth,range,extended),
+  range:depth=>H.R*deepHorizon(depth,range,extended,maxReach),
+  // The sparse rows already dim with distance. Fade their ends over
+  // a few units so the last visible dots stay close to the slider range.
+  fadeWidth:depth=>depth<=2 ? Infinity : 3/Math.min(1,depth-2),
   detailOpacity:position=>weights.get(position) ?? 1,
   prepare(eye,depth=1,view) {
-    const reach=deepHorizon(depth,range,extended);
+    const reach=deepHorizon(depth,range,extended,maxReach);
     const limit=Math.cosh(Math.min(reach,extended)),farLimit=Math.cosh(reach);
     const steps=[];
     const center=foldPoint(eye,steps);
@@ -118,7 +123,7 @@ export const hyperbolicRepeat={
         else result.push(unfold(q,steps));
       }
       if(lines) {
-        patch.stack??=stackCopies(patch.points[0],2*extended);
+        patch.stack??=stackCopies(patch.points[0]);
         for(const {frame,local,axis,weight} of lines) {
           for(const p of patch.stack[axis]) {
             const d=-H.inner(local,p);

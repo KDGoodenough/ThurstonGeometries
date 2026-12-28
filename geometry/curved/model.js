@@ -1,4 +1,5 @@
 import {boost,cubeRadius,shift,sphereFrame} from './frame.js';
+import {sphericalOffset} from '../volume/spherical-grid.js';
 import {ring} from '../patterns.js';
 import { dot, norm, scale, unit, sub, clamp } from '../../core/vector.js';
 
@@ -87,8 +88,10 @@ function makeModel(k) {
   function home() {
     // Look at the same cell for every aspect ratio. An oblique view of
     // the octahedron keeps all three pairs of opposites separate.
-    const {position,basis}=chart(sphere ? [10,-10,2] : [0,0,5.3]);
-    return focus({position,frame:[basis[0],basis[2],basis[1]]},center.position);
+    const {position,basis}=chart(sphere ? [14,-5,6.5] : [0,0,5.3]);
+    const pose=focus({position,frame:[basis[0],basis[2],basis[1]]},center.position);
+    // Leave room beneath the wider octahedron for the placement toolbar.
+    return sphere ? turn(pose,0,-.044) : pose;
   }
 
   function corner(height=sphere ? 11 : 15.3) {
@@ -194,7 +197,7 @@ function makeModel(k) {
     return chart(coordinates(pose.position)).basis.map(v=>camera(pose,v));
   }
   // The +W cube of the spherical grid has tangent axes X, Y and Z.
-  // Its octahedron meets the six half-grid points along those axes.
+  // Its octahedron meets the six outer subdivision points along those axes.
   // In H³ the next cube is two inradii along Y. Place the pentagon in
   // its XZ midplane with one vertex up and its opposite side along X.
   const t=2*cubeRadius;
@@ -207,7 +210,7 @@ function makeModel(k) {
     ? [-1,1].flatMap(sign=>[0,1,2].map(i=>{
         const axis=[0,0,0];
         axis[i]=sign;
-        return {position:pointAt(center,axis,R*Math.atan(.5)),color:['mint','amber','rose'][i]};
+        return {position:pointAt(center,axis,R*Math.atan(sphericalOffset)),color:['mint','amber','rose'][i]};
       }))
     : ring(5,(a,i)=>({position:pointAt(center,[Math.cos(a),Math.sin(a),0],.8*R*cubeRadius),
                        color:['mint','blue','lilac','rose','amber'][i]}),PI/2);
