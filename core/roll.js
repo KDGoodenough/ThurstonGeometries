@@ -1,4 +1,4 @@
-// A camera can bank about its viewing axis when a drag crosses a pole.
+// Roll is rotation about the viewing axis.
 // Geometry calculations keep their usual vertical convention. These two
 // inverse maps only change the choice of right/up axes in the image.
 const identity=v=>v;
@@ -11,9 +11,4 @@ export function rollFrame({roll=0}) {
     local:([x,y,z])=>[c*x+s*y,c*y-s*x,z],
     world:([x,y,z])=>[c*x-s*y,c*y+s*x,z]
   };
-}
-
-export function mixRoll(a,b,t) {
-  const start=a.roll ?? 0,delta=(b.roll ?? 0)-start;
-  return start+t*Math.atan2(Math.sin(delta),Math.cos(delta));
 }

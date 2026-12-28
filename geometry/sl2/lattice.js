@@ -1,3 +1,4 @@
+import {needsSplit} from '../../render/curve.js';
 import {pentagon} from '../patterns.js';
 import {deepHorizon,lieDepth} from '../depth.js';
 import {groupColumns,sampleColumns,viewTest,fadeCopy,detailOpacity} from '../h2r/sampling.js';
@@ -148,28 +149,18 @@ const corners=n5.map(i=>[radius*Math.cos(step*(i+.5)),radius*Math.sin(step*(i+.5
 function side(a,b) {
   // Interpolate on a disk geodesic, at constant fibre coordinate in
   // the seed chart. Neighboring columns can have staggered cap edges.
-  const [x,y]=relative(a,b),r=Math.hypot(x,y);
-  return Array.from({length:9},(_,i)=>{
-    const s=Math.tanh(i*Math.atanh(r)/8)/r;
-    const [u,v]=translate(a,x*s,y*s,0);
-    return [u,v,a[2]];
-  });
+  const [x,y]=relative(a,b),r=Math.hypot(x,y),length=Math.atanh(r);
+  const samples=new Map([[0,a],[8,b]]);
+  return i=>{
+    if(!samples.has(i)) {
+      const s=Math.tanh(i*length/8)/r;
+      const [u,v]=translate(a,x*s,y*s,0);
+      samples.set(i,[u,v,a[2]]);
+    }
+    return samples.get(i);
+  };
 }
 const arcs=n5.map(i=>side(corners[i],corners[(i+1)%5]));
-const meshes=[];
-function mesh(depth) {
-  const index=Number(depth>1);
-  if(meshes[index]) return meshes[index];
-  const byCenter=cells(depth).map(cell=>({
-    center:cell.center,lines:arcs.map(arc=>arc.map(p=>apply(cell,p)))
-  }));
-  const posts=new Map();
-  for(const {lines} of byCenter) for(const [a,,,,b] of lines) {
-    posts.set(key(a),{p:a,detail:false});
-    posts.set(key(b),{p:b,detail:true});
-  }
-  return meshes[index]={posts,byCenter};
-}
 
 function camera(pose,world,point) {
   const {local}=frame(pose);
@@ -182,98 +173,100 @@ export function draw(pose,wire,details,depth=1) {
   const {point,world}=fold(pose.position);
   const local=camera(pose,world,point);
   const radius=deepHorizon(depth,2.55,3.35,lieDepth/R),max=radius*R;
-  const maxAngle=Math.SQRT2*radius,maxDisk=Math.tanh(radius/2)**2;
-  const steps=Math.ceil(maxAngle/.28),layers=Math.floor(maxAngle/PERIOD+.5);
-  function project(p,limit=radius,q=relative(point,p)) {
-    if(Math.abs(q[2])>maxAngle || q[0]*q[0]+q[1]*q[1]>maxDisk) return null;
-    const [x,y,z]=logOrigin(q);
-    const d=Math.hypot(x,y,z);
-    if(d>=limit*R) return null;
-    const v=local([x,y,z]);
-    const falloff=limit===radius ? 1 : Math.min(1,(limit-d/R)/.4);
-    return {v,alpha:falloff*(1-(d/max)**1.65)**1.6};
+  const layers=Math.floor(Math.SQRT2*radius/PERIOD+.5);
+  const {lens}=wire;
+  // Pad the view cone so a curve crossing a screen edge is still refined.
+  const sx=lens && lens.cx/lens.f+.12,sy=lens && lens.cy/lens.f+.12;
+  function sample([x,y,t],limit) {
+    return {x,y,t,turn:turnLimit(x*x+y*y,limit)};
   }
-  function line(a,b,detail) {
-    if(a && b && (depth<=2 || a.v[2]>0 || b.v[2]>0)) wire.edge(a.v,b.v,(a.alpha+b.alpha)*(detail ? .14 : .43),detail,false);
+  function project({x,y,t,turn},offset,limit) {
+    t+=offset;
+    if(Math.abs(t)>turn || (x*x+y*y<1e-22 && Math.abs(t)>=2*Math.PI)) return null;
+    const ray=logOrigin([x,y,t]);
+    const d=Math.hypot(...ray);
+    if(d>=limit*R || d<1e-8) return null;
+    const v=local(ray),z=v[2];
+    const outside=!lens ? 0 : z<=0 ? 1 :
+      (v[0]>sx*z ? 2:0) | (v[0]< -sx*z ? 4:0) |
+      (v[1]>sy*z ? 8:0) | (v[1]< -sy*z ? 16:0);
+    const falloff=limit===radius ? 1 : Math.min(1,(limit-d/R)/.4);
+    return {v,alpha:falloff*(1-(d/max)**1.65)**1.6,outside};
+  }
+  // Sample the original lifted edge, never a straight interpolation of
+  // the projected endpoints. This also resolves partial segments where
+  // a rim or post leaves the distance window between two coarse samples.
+  function line(a,b,i,j,evaluate,detail,level=0) {
+    if(!a && !b) return;
+    const weight=detail ? .14 : .43;
+    if(lens) {
+      if((a??b).outside & (b??a).outside) return;
+      if(Math.max(a?.alpha??0,b?.alpha??0)*2*weight<.012) return;
+      const mid=(i+j)/2,m=evaluate(mid);
+      const inFront=a && m && b && Math.min(a.v[2],m.v[2],b.v[2])>.0001;
+      const tolerance=(a && b && a.alpha+b.alpha<.4 ? .28 : .20)/lens.f;
+      if(!inFront || needsSplit(a.v,m.v,b.v,tolerance)) {
+        // At the cut locus the inverse direction can jump. Never bridge
+        // a jump with a long chord when the refinement budget runs out.
+        if(level===8) return;
+        line(a,m,i,mid,evaluate,detail,level+1);
+        line(m,b,mid,j,evaluate,detail,level+1);
+        return;
+      }
+    }
+    if(a && b && (depth<=2 || a.v[2]>0 || b.v[2]>0)) wire.edge(a.v,b.v,(a.alpha+b.alpha)*weight,detail,false);
   }
   const near=([x,y],r)=>{
     const u=x-point[0],v=y-point[1];
     return u*u+v*v<Math.sinh(r/2)**2*(1-x*x-y*y)*(1-point[0]**2-point[1]**2);
   };
-  if(depth>2) {
-    // At great depth the full eight-piece arcs cost more than the
-    // foreground combined. Sample each nearby curve finely and keep
-    // endpoints and midpoints as its angular size decreases.
-    const posts=new Map();
-    for(const {cell,limit} of distantColumns(point,world,3.35,radius)) {
-      const stride=near(cell.center,1.5) ? 1 : near(cell.center,2.7) ? 2 : 4;
-      for(const arc of arcs) {
-        const mid=apply(cell,arc[4]);
-        if(!near(mid,limit+.55)) continue;
-        const id=key(mid);
-        if(details && near(mid,1.85)) posts.set(id,{p:mid,detail:true,limit:Math.min(limit,3.35)});
-        const points=[];
-        for(let i=0;i<arc.length;i+=stride) {
-          const p=i===4 ? mid : apply(cell,arc[i]);
-          const q=relative(point,p),r2=q[0]*q[0]+q[1]*q[1];
-          if(i===0 && (posts.get(key(p))?.limit??0)<limit) posts.set(key(p),{p,limit});
-          points.push({q,maxTurn:turnLimit(r2,limit)});
-        }
-        const offset=-Math.round(points[4/stride].q[2]/PERIOD);
-        for(let k=offset-layers;k<=offset+layers;k++) {
-          const height=k*PERIOD;
-          let prev=null;
-          for(const sample of points) {
-            const {q:[x,y,t],maxTurn}=sample;
-            const next=Math.abs(t+height)<=maxTurn ? project(null,limit,[x,y,t+height]) : null;
-            line(prev,next,false);
-            if(next && sample===points[0]) wire.node(next.v,next.alpha);
-            prev=next;
-          }
-        }
+  const columns=depth>2 ? distantColumns(point,world,3.35,radius) :
+    cells(depth).map(cell=>({cell,limit:radius}));
+  const posts=new Map();
+  for(const {cell,limit} of columns) {
+    if(!near(cell.center,limit+.87)) continue;
+    const stride=depth<=2 || near(cell.center,1.5) ? 1 : near(cell.center,2.7) ? 2 : 4;
+    for(const arc of arcs) {
+      const mid=apply(cell,arc(4));
+      if(!near(mid,limit+.55)) continue;
+      if(details && near(mid,1.85)) posts.set(key(mid),{p:mid,detail:true,limit:Math.min(limit,3.35)});
+      const corner=apply(cell,arc(0)),id=key(corner);
+      if((posts.get(id)?.limit??0)<limit) posts.set(id,{p:corner,limit});
+      // Every layer of a column has the same disk samples. Only the
+      // unwrapped angle changes, so reuse each transformed sample.
+      const samples=[];
+      function at(i) {
+        const p=i===0 ? corner : i===4 ? mid : apply(cell,arc(i));
+        return sample(relative(point,p),limit);
       }
-    }
-    for(const {p,detail=false,limit} of posts.values()) {
-      const [x,y]=relative(point,p),t=turnLimit(x*x+y*y,limit);
-      const step=near(p,2.3) ? .28 : .56;
-      let prev=null;
-      for(let i=-Math.floor(t/step);i*step<=t;i++) {
-        const next=project(null,limit,[x,y,i*step]);
-        line(prev,next,detail);
-        prev=next;
-      }
-    }
-    return;
-  }
-  const {posts,byCenter}=mesh(depth);
-  // Each shared vertical post is drawn only once. Its projection usually
-  // curves, so trace the entire fibre through the nearby layer range.
-  for(const {p,detail} of posts.values()) {
-    if((detail && !details) || !near(p,detail ? 1.85 : radius)) continue;
-    const [x,y]=p,mid=point[2]+2*Math.atan2(x*point[1]-y*point[0],1-x*point[0]-y*point[1]);
-    let prev=null;
-    for(let i=-steps;i<=steps;i++) {
-      const next=project([x,y,mid+i*.28]);
-      line(prev,next,detail);
-      prev=next;
-    }
-  }
-  for(const {center,lines} of byCenter) {
-    if(!near(center,radius+.87)) continue;
-    for(const arc of lines) {
-      if(!near(arc[4],radius+.55)) continue;
-      const z=relative(point,arc[4])[2];
-      const offset=-Math.round(z/PERIOD);
+      for(let i=0;i<=8;i+=stride) samples[i]=at(i);
+      const offset=-Math.round(samples[4].t/PERIOD);
       for(let k=offset-layers;k<=offset+layers;k++) {
         const height=k*PERIOD;
-        let prev=null;
-        for(const [x,y,t] of arc) {
-          const next=project([x,y,t+height]);
-          line(prev,next,false);
-          if(!prev && next && x===arc[0][0] && y===arc[0][1]) wire.node(next.v,next.alpha);
+        const evaluate=i=>project(samples[i]??=at(i),height,limit);
+        let prev=project(samples[0],height,limit);
+        if(prev) wire.node(prev.v,prev.alpha);
+        for(let i=stride;i<=8;i+=stride) {
+          const next=project(samples[i],height,limit);
+          line(prev,next,i-stride,i,evaluate,false);
           prev=next;
         }
       }
+    }
+  }
+  // One continuous fibre per shared post, including the final partial
+  // step on each side of the visible window.
+  for(const {p,detail=false,limit} of posts.values()) {
+    if(!near(p,limit)) continue;
+    const [x,y]=relative(point,p),base=sample([x,y,0],limit);
+    const step=depth<=2 || near(p,2.3) ? .28 : .56;
+    const count=Math.ceil(base.turn/step);
+    const evaluate=i=>project(base,i*step,limit);
+    let prev=null;
+    for(let i=-count;i<=count;i++) {
+      const next=evaluate(i);
+      if(i>-count) line(prev,next,i-1,i,evaluate,detail);
+      prev=next;
     }
   }
 }

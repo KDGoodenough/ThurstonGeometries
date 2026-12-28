@@ -1,30 +1,7 @@
-import {mixRoll, rollFrame} from '../../core/roll.js';
-import {add, sub, scale, dot, norm, clamp} from '../../core/vector.js';
+import {frame,turn,reverse,focusDirection,mixOrientation} from '../../core/orientation.js';
+import {add,sub,scale,norm} from '../../core/vector.js';
 
-const TAU = Math.PI * 2;
-const wrap = a => a - TAU * Math.floor((a + Math.PI) / TAU);
-const limit = Math.PI/2 - .00001;
-
-/** World coordinates are right-handed with Z up. Heading zero faces +Y.
- * The short-lived basis is recomputed analytically to prevent rotation drift.
- */
-export function frame(pose) {
-  const {heading, pitch} = pose;
-  const c = Math.cos(heading), s = Math.sin(heading);
-  const a = Math.cos(pitch), b = Math.sin(pitch);
-  const right = [c,-s,0], up = [-s*b,-c*b,a], forward = [s*a,c*a,b];
-  // Fold optical roll into the basis once. The same transform then
-  // projects every vertex, marker and wave particle in the scene.
-  if (pose.roll) {
-    const {local} = rollFrame(pose);
-    for (let i=0; i<3; i++) [right[i], up[i]] = local([right[i], up[i], forward[i]]);
-  }
-  return {
-    right, up, forward,
-    local: v => [dot(v,right),dot(v,up),dot(v,forward)],
-    world: ([r,u,f]) => right.map((x,i) => r*x+u*up[i]+f*forward[i]),
-  };
-}
+export {frame};
 
 /** A Euclidean observer, including the geometry-specific coordinate chart. */
 export const euclidean = {
@@ -53,21 +30,14 @@ export const euclidean = {
   corner() {
     return { position:[0,0,10], heading:Math.PI/4, pitch:-Math.PI/2 };
   },
-  reverse(pose) {
-    return {...pose, heading:wrap(pose.heading+Math.PI), pitch:-pose.pitch};
-  },
+  turn,reverse,
   samePoint: (p,q) => norm(sub(p,q)) < 1e-10,
   pointValid: p => Array.isArray(p) && p.length === 3 && p.every(n => Number.isFinite(n) && Math.abs(n) <= 1e12),
   coordinates: p => [...p],
   fromCoordinates: xyz => [...xyz],
   observerPoint: pose => [...pose.position],
-  turn(pose, yaw, tilt) {
-    return {...pose, heading: wrap(pose.heading+yaw), pitch: clamp(pose.pitch+tilt,-limit,limit)};
-  },
-  /** Flight follows the view. Lift follows the fixed vertical even when looking down. */
   move(pose, {right = 0, lift = 0, forward = 0}) {
-    const displacement = frame(pose).world([right, 0, forward]);
-    displacement[2] += lift;
+    const displacement = frame(pose).world([right, lift, forward]);
     return {...pose, position: add(pose.position, displacement)};
   },
   /** Endpoint of a geodesic given an initial unit direction and arc length. */
@@ -85,15 +55,12 @@ export const euclidean = {
   focus(pose, point) {
     const v = sub(point, pose.position);
     if (norm(v) < .1) return {...pose, position: sub(point,scale(frame(pose).forward, 3))};
-    const [x,y,z] = v;
-    return {...pose, heading: Math.atan2(x,y), pitch: Math.atan2(z,Math.hypot(x,y))};
+    return focusDirection(pose,frame(pose).local(v));
   },
   mix(a, b, t) {
     return {
       position: add(a.position,scale(sub(b.position,a.position),t)),
-      heading: a.heading + wrap(b.heading-a.heading)*t,
-      pitch: a.pitch+(b.pitch-a.pitch)*t,
-      roll: mixRoll(a,b,t),
+      ...mixOrientation(a,b,t)
     };
   },
   gridHit(pose, direction) {

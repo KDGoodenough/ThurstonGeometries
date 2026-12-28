@@ -1,42 +1,19 @@
+import {turn,reverse,reframe,focusDirection,fractionOfRotation} from '../../core/orientation.js';
 import {boost,cubeRadius,shift,sphereFrame} from './frame.js';
 import {sphericalOffset} from '../volume/spherical-grid.js';
 import {ring} from '../patterns.js';
-import { dot, norm, scale, unit, sub, clamp } from '../../core/vector.js';
+import {dot, norm, scale, unit, sub,cross} from '../../core/vector.js';
 
 // Unit ambient quadric. The first three entries are spatial and the last
 // carries sign k. World distances are measured in units of R.
 export const R = 10;
 const PI = Math.PI;
 const H_LIMIT = 11;
-const cross = ([x,y,z],[a,b,c]) => [y*c-z*b,z*a-x*c,x*b-y*a];
 const combine = (a,v,b,w) => v.map((x,i) => a*x+b*w[i]);
 const product = (k,a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+k*a[3]*b[3];
 const local = (axes,k,q) => axes.map(e => product(k,e,q));
 const ambient = (axes,v) => axes[0].map((_,i) =>
   axes[0][i]*v[0]+axes[1][i]*v[1]+axes[2][i]*v[2]);
-
-// Rotate a camera around a unit axis in its own frame.
-function rotateFrame(pose, axis, theta) {
-  const c=Math.cos(theta), s=Math.sin(theta);
-  const frame = [[1,0,0],[0,1,0],[0,0,1]].map(v => {
-    const dir = combine(c,v,s,cross(axis,v));
-    return ambient(pose.frame,combine(1,dir,(1-c)*dot(axis,v),axis));
-  });
-  return {position:pose.position,frame};
-}
-
-// Axis of the relative rotation. Use the symmetric part at a half turn,
-// where the antisymmetric part vanishes.
-function relativeRotation(columns) {
-  const [a,b,c]=columns;
-  const cosine=clamp((a[0]+b[1]+c[2]-1)/2,-1,1);
-  const skew=[b[2]-c[1],c[0]-a[2],a[1]-b[0]];
-  if (cosine > -.99999) return [unit(skew),Math.acos(cosine)];
-  const diag=[a[0],b[1],c[2]];
-  const i=diag.indexOf(Math.max(...diag));
-  const axis=unit(columns.map((v,j) => (v[i]+columns[i][j])/2-(i===j ? cosine : 0)));
-  return [dot(axis,skew) < 0 ? scale(axis,-1) : axis,Math.acos(cosine)];
-}
 
 function makeModel(k) {
   const sphere = k===1;
@@ -81,10 +58,6 @@ function makeModel(k) {
   function samePoint(a,b) {
     return Math.hypot(...a.map((v,i)=>v-b[i])) < 1e-9;
   }
-  function turn(pose,yaw,pitch) {
-    const around=rotateFrame(pose,[0,1,0],yaw);
-    return rotateFrame(around,[1,0,0],-pitch);
-  }
   function home() {
     // Look at the same cell for every aspect ratio. An oblique view of
     // the octahedron keeps all three pairs of opposites separate.
@@ -103,7 +76,6 @@ function makeModel(k) {
     const {position,basis}=chart([x,y,height]);
     return {position,frame:[basis[0],basis[1],basis[2].map(n=>-n)]};
   }
-  function reverse(pose) { return turn(pose,PI,0); }
 
   // Remove floating-point drift in an orthonormal tangent space. The
   // chart here only supplies a temporary basis, never a roll constraint.
@@ -155,8 +127,7 @@ function makeModel(k) {
       }
     }
     if(!image) return pose;
-    const [x,y,z]=image.direction;
-    return turn(pose,Math.atan2(x,z),Math.atan2(y,Math.hypot(x,z)));
+    return focusDirection(pose,image.direction);
   }
   function mix(a,b,t) {
     if(t<=0) return a;
@@ -169,8 +140,7 @@ function makeModel(k) {
       mid=travel(a,path.direction,t*path.distance/R);
       end=travel(a,path.direction,path.distance/R);
     }
-    const [axis,angle]=relativeRotation(b.frame.map(e=>camera(end,e)));
-    return rotateFrame(mid,axis,t*angle);
+    return reframe(mid,fractionOfRotation(b.frame.map(e=>camera(end,e)),t));
   }
 
   function gridHit(pose,direction) {

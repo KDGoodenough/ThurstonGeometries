@@ -1,18 +1,13 @@
-import {add,sub,dot,norm,unit,scale,clamp} from '../core/vector.js';
-import {endpoint,logFrom,S} from '../geometry/nil/model.js';
-import {expAt,logAt,R as bundleR} from '../geometry/sl2/model.js';
+import {add,sub,dot,norm,unit,scale,clamp,cross,rotate} from '../core/vector.js';
+import {endpoint,logFrom,advance as nilStep} from '../geometry/nil/model.js';
+import {expAt,logAt,advance as coverStep} from '../geometry/sl2/model.js';
 import {inverse,relative,absolute,shoot,steps,R as solR} from '../geometry/sol/geodesic.js';
 
 // A model supplies log(p,q), exp(p,v), and carry(p,q,v,f,t). Tangent vectors
 // are physical components in an orthonormal frame at the indicated point.
 // carry advances the entire triad f through fraction t of the geodesic v.
-const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
 const Z=[0,0,1];
 const X=[1,0,0];
-function rotate(v,axis,angle) {
-  const c=Math.cos(angle),s=Math.sin(angle);
-  return add(add(scale(v,c),scale(cross(axis,v),s)),scale(axis,(1-c)*dot(v,axis)));
-}
 const flat={
   log:(p,q)=>sub(q,p),
   exp:add,
@@ -97,24 +92,20 @@ function hyperbolic(n,R) {
   };
 }
 
-// Nil and the SL₂ cover use a horizontal orthonormal pair and a vertical
-// axis. Their horizontal bracket has vertical coefficient b = 1/S and
-// -1/R, respectively. Follow the projected velocity's azimuth φ. In this
-// rotating frame the connection along the geodesic is (b/2) v × ·, so
-// parallel transport is one constant-axis rotation followed by Rz(φ).
-function bundle(log,exp,b,azimuth) {
-  return {log,exp,carry(p,q,v,frame,t) {
-    const position=exp(p,scale(v,t)),angle=azimuth(p,position,v[2]*t);
-    const axis=unit(v),twist=-b*norm(v)*t/2;
-    return {position,frame:frame.map(e=>rotate(rotate(e,axis,twist),Z,angle))};
-  }};
-}
-const nil=bundle((p,q)=>{
-  const v=logFrom(p,q);
-  if(!v) throw Error('These points in Nil have several shortest paths. Move one slightly sideways.');
-  return v;
-},(p,v)=>endpoint(p,v,1),1/S,(_,__,w)=>w/S);
-const cover=bundle(logAt,expAt,-1/bundleR,(p,q,w)=>q[2]-p[2]-2*w/bundleR);
+// Carry the triangle's vectors with the same connection as the camera.
+const nil={
+  log(p,q) {
+    const v=logFrom(p,q);
+    if(!v) throw Error('These points in Nil have several shortest paths. Move one slightly sideways.');
+    return v;
+  },
+  exp:(p,v)=>endpoint(p,v,1),
+  carry:(p,q,v,frame,t)=>nilStep(p,scale(v,t),frame)
+};
+const cover={
+  log:logAt,exp:expAt,
+  carry:(p,q,v,frame,t)=>coverStep(p,scale(v,t),frame)
+};
 
 const sol={
   log(p,q) {

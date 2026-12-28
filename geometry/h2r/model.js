@@ -1,7 +1,7 @@
-import {mixRoll} from '../../core/roll.js';
+import {turn,reverse,focusDirection,mixOrientation} from '../../core/orientation.js';
 import {productView} from '../product/view.js';
 import {pentagon,ring} from '../patterns.js';
-import {add,scale,clamp} from '../../core/vector.js';
+import {add,scale} from '../../core/vector.js';
 
 // Unit hyperboloid (x²+y²-w² = -1) with physical curvature radius R.
 // The fourth coordinate is an independent height, in world units.
@@ -24,10 +24,6 @@ function coordinates([x,y,,z]) {
 function home() {
   return focus({position:[0,0,1,1.1*side],heading:0,pitch:0},center.position);
 }
-function turn(pose,yaw,pitch) {
-  return {...pose,heading:pose.heading+yaw,pitch:clamp(pose.pitch+pitch,-PI/2,PI/2)};
-}
-
 // The orthonormal chart axes are parallel and perpendicular to the base
 // line. Store just the relative heading to avoid drift of an ambient frame.
 export function axes({position:[x,y,w],heading}) {
@@ -57,8 +53,7 @@ function travel(pose,[right,north,dz]) {
   return {...pose,position:[qx,qy,hypot(1,qx,qy),z+dz],heading:pose.heading+angle};
 }
 function move(pose,{right=0,forward=0,lift=0}) {
-  const delta=unpack(pose,[right,0,forward]);
-  delta[2]+=lift;
+  const delta=unpack(pose,[right,lift,forward]);
   const next=travel(pose,delta);
   return pointValid(next.position) ? next : pose;
 }
@@ -88,14 +83,14 @@ function focus(pose,p) {
     pose=next===pose ? move(pose,{lift:pose.position[3]>0 ? -1.5 : 1.5}) : next;
   }
   const [x,y,z]=log(pose,p);
-  return turn(pose,atan2(x,y),atan2(z,hypot(x,y))-pose.pitch);
+  return focusDirection(pose,productView(pose).local(x,y,z));
 }
 function interpolate(a,b,t) {
   if(t<=0) return a;
   if(t>=1) return b;
-  const delta=log(a,b.position),angle=b.heading-travel(a,delta).heading;
-  const pose=turn(travel(a,scale(delta,t)),atan2(sin(angle),cos(angle))*t,(b.pitch-a.pitch)*t);
-  return {...pose,roll:mixRoll(a,b,t)};
+  const delta=log(a,b.position),end=travel(a,delta),mid=travel(a,scale(delta,t));
+  const relative=mixOrientation({...a,heading:0},{...b,heading:b.heading-end.heading},t);
+  return {...mid,...relative,heading:mid.heading+relative.heading};
 }
 // Step through the side at angle 3π/5 to the middle of the adjacent
 // prism. In this transported frame the first corner lies at π/10.
@@ -110,7 +105,7 @@ const examples=[
 
 export const model={
   id:'hyperbolic-plane-line-v1',name:'Hyperbolic plane × line',axes:['X','Y','Z'],exampleName:'Pentagonal bipyramid',examples,
-  home,reverse:p=>turn(p,PI,-2*p.pitch),move,turn,focus,mix:interpolate,chartAxes,
+  home,reverse,move,turn,focus,mix:interpolate,chartAxes,
   observerPoint:pose=>[...pose.position],pointValid,samePoint,coordinates,fromCoordinates,
   images,pointAt,R
 };

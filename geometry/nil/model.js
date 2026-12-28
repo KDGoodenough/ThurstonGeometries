@@ -1,14 +1,13 @@
-import {mixRoll} from '../../core/roll.js';
+import {frame,turn,reverse,focusDirection} from '../../core/orientation.js';
+import {carryFrame,fly,glide} from '../bundle-transport.js';
 import {twoRings} from '../patterns.js';
-import {clamp,norm,scale} from '../../core/vector.js';
-import {frame} from '../euclidean/model.js';
+import {norm,scale} from '../../core/vector.js';
 
 // Heisenberg coordinates. Multiplication by [a,b,c] on the left sends
 // [x,y,z] to [a+x,b+y,c+z+a*y/S]. It preserves the orthonormal coframe
 // dx, dy, dz - x dy/S. The camera angles refer to its dual frame.
 export const S=8;
 const {sin,cos,PI}=Math;
-const wrap=t=>t-2*PI*Math.floor((t+PI)/(2*PI));
 const valid=p=>Array.isArray(p) && p.length===3 &&
   p.every((v,i)=>Number.isFinite(v) && Math.abs(v)<=(i===2?1e9:1e5));
 
@@ -68,19 +67,10 @@ const home=()=>focus({position:[3.5,5.5,7.5],heading:0,pitch:0},center);
 // Looking down half a cell rotates the apparent tangent directions
 // by 1/4 radian. Compensate so they align with the angle overlay.
 const corner=()=>({position:[S/2,0,S/2],heading:PI/4-.25,pitch:-PI/2});
-function turn(pose,yaw,pitch) {
-  return {...pose,heading:wrap(pose.heading+yaw),pitch:clamp(pose.pitch+pitch,-PI/2,PI/2)};
+export function advance(p,v,axes) {
+  return {position:endpoint(p,v,1),frame:carryFrame(axes,v,1/S,v[2]/S)};
 }
-function move(pose,{right=0,forward=0,lift=0}) {
-  const velocity=frame(pose).world([right,0,forward]);
-  velocity[2]+=lift;
-  const position=endpoint(pose.position,velocity,1);
-  if(!valid(position)) return pose;
-  // Keep the eye on the tangent of an uninterrupted flight. A pure
-  // vertical lift has no horizontal tangent to follow, so retain yaw.
-  const angle=Math.hypot(velocity[0],velocity[1])<1e-13?0:velocity[2]/S;
-  return {...pose,position,heading:wrap(pose.heading-angle)};
-}
+const move=(pose,delta)=>fly(pose,delta,advance,valid);
 function pointAt(pose,direction,distance) {
   return endpoint(pose.position,frame(pose).world(direction),distance);
 }
@@ -97,15 +87,9 @@ function focus(pose,p) {
     pose={...pose,position:[x+(x>0?-1.5:1.5),y,z]};
     v=logFrom(pose.position,p);
   }
-  return {...pose,heading:Math.atan2(v[0],v[1]),pitch:Math.atan2(v[2],Math.hypot(v[0],v[1]))};
+  return focusDirection(pose,frame(pose).local(v));
 }
-function mix(a,b,t) {
-  if(t<=0) return a;
-  if(t>=1) return b;
-  const v=logFrom(a.position,b.position);
-  const position=v ? endpoint(a.position,v,t) : a.position.map((x,i)=>x+t*(b.position[i]-x));
-  return {position,heading:a.heading+wrap(b.heading-a.heading)*t,pitch:a.pitch+t*(b.pitch-a.pitch),roll:mixRoll(a,b,t)};
-}
+const mix=(a,b,t)=>glide(a,b,t,logFrom,advance,valid);
 
 // In the next cell, align the bottom ring with the axes and the top
 // ring with the diagonals. In Nil rotations preserve z - xy/(2S) in
@@ -119,7 +103,7 @@ const examples=twoRings(4,(a,level)=>{
 export const model={
   id:'nil-v1',name:'Nil',axes:['X','Y','Z'],exampleName:'Twisted squares',examples,
   home,corner,move,turn,focus,mix,images,pointAt,
-  reverse:pose=>turn(pose,PI,-2*pose.pitch),
+  reverse,
   pointValid:valid,coordinates:p=>[...p],fromCoordinates:p=>valid(p)?[...p]:null,
   samePoint:(p,q)=>p.every((v,i)=>Math.abs(v-q[i])<1e-8),
   observerPoint:pose=>[...pose.position],

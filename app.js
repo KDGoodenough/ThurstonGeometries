@@ -4,7 +4,7 @@ import {readRoute,writeRoute,supportsSurface,SHOW_HOLONOMY} from './core/views.j
 import {createLab} from './experiments/lab.js';
 import {radiusFor} from './geometry/depth.js';
 import {clamp} from './core/vector.js';
-import {dragView,steer} from './core/drag.js';
+import {dragView} from './core/drag.js';
 import {Points,pointName} from './core/points.js';
 import {palette} from './render/palette.js';
 import {Viewport} from './render/viewport.js';
@@ -271,7 +271,7 @@ function switchSpace(next) {
   updateCorner(cornerView);
   $('geometry').textContent=model.name;
   $('spaceBtn').setAttribute('aria-label',model.name+', choose geometry');
-  $('world').setAttribute('aria-label',model.name+'. Drag to turn, WASD to move, Q or E for altitude. Press ? for controls.');
+  $('world').setAttribute('aria-label',model.name+'. Drag to turn, WASD to move, Q or E to move down or up in the view. Press ? for controls.');
   document.title='Geometries · '+model.name;
   $('gridName').textContent=volume ? info.cells.name+' · '+info.cells.short : info.surface+' · '+info.angle+'° corners';
   $('gridExplanation').textContent=volume ? info.cells.description : info.description;
@@ -419,7 +419,7 @@ const actions={
     if(next===pose) return toast('Precision limit · Turn back or reset the view');
     setPose(next);
   },
-  rotate: (yaw,pitch)=>setPose(steer(model,pose,yaw,pitch)),
+  rotate: (yaw,pitch)=>setPose(model.turn(pose,yaw,pitch)),
   drag(gesture,x,y) {
     // Leaving column view restores the flight lens. Pick up the original
     // direction with the old lens and land it using the restored one.

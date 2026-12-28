@@ -1,7 +1,7 @@
-import {frame} from '../euclidean/model.js';
-import {mixRoll} from '../../core/roll.js';
+import {frame,turn,reverse,focusDirection} from '../../core/orientation.js';
+import {carryFrame,fly,glide} from '../bundle-transport.js';
 import {pentagon,twoRings} from '../patterns.js';
-import {clamp,scale} from '../../core/vector.js';
+import {scale} from '../../core/vector.js';
 
 // Unit tangent bundle of the Poincare disk with the Sasaki metric, lifted
 // so turns are real numbers. Positions [x,y,t] use disk coordinates and an
@@ -12,7 +12,6 @@ export const R=9;
 export const PERIOD=Math.PI/2;
 const PI=Math.PI,TAU=2*PI;
 const MAX_RADIUS=9;
-const wrap=t=>t-TAU*Math.floor((t+PI)/TAU);
 const square=(x,y)=>x*x+y*y;
 
 // Translate the origin to p by the Mobius transformation
@@ -31,7 +30,8 @@ export function relative(p,q) {
 
 // Signed horizontal rotation of the frame follows the direction of the
 // projected geodesic. Holding W advances one geodesic even when it bends.
-function advance(p,[x,y,c]) {
+export function advance(p,v,axes) {
+  let [x,y,c]=v;
   x/=R;y/=R;c/=R;
   const k=x*x+y*y-c*c, w=Math.sqrt(Math.abs(k))*.5;
   let C,S;
@@ -42,8 +42,13 @@ function advance(p,[x,y,c]) {
   let phase=Math.atan2(b,C);
   if(k<0) phase+=TAU*Math.round((Math.sign(c)*w-phase)/TAU);
   const localTurn=2*c-2*phase;
-  const position=translate(p,S*(C*x+b*y)/d,S*(C*y-b*x)/d,p[2]+localTurn);
-  return {position,headingChange:2*c-(position[2]-p[2])};
+  const u=S*(C*x+b*y)/d,h=S*(C*y-b*x)/d;
+  const position=translate(p,u,h,p[2]+localTurn);
+  if(!axes) return {position};
+  // This is position[2] - p[2] - 2*c. Avoid subtracting large angles
+  // after many turns, so even small frame changes survive.
+  const azimuth=-2*(phase+Math.atan2(p[0]*h-p[1]*u,1+p[0]*u+p[1]*h));
+  return {position,frame:carryFrame(axes,v,-1/R,azimuth)};
 }
 export function expAt(p,vector) {return advance(p,vector).position;}
 
@@ -112,16 +117,7 @@ const pointValid=p=>Array.isArray(p) && p.length===3 && p.every(Number.isFinite)
 const samePoint=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])<1e-10;
 
 export {frame};
-function turn(pose,yaw,pitch) {
-  return {...pose,heading:wrap(pose.heading+yaw),pitch:clamp(pose.pitch+pitch,-PI/2,PI/2)};
-}
-function move(pose,{right=0,forward=0,lift=0}) {
-  const tangent=frame(pose).world([right,0,forward]);
-  tangent[2]+=lift;
-  const {position,headingChange}=advance(pose.position,tangent);
-  if(!pointValid(position)) return pose;
-  return {...pose,position,heading:wrap(pose.heading+headingChange)};
-}
+const move=(pose,delta)=>fly(pose,delta,advance,pointValid);
 function pointAt(pose,direction,distance) {
   return expAt(pose.position,scale(frame(pose).world(direction),distance));
 }
@@ -135,15 +131,9 @@ function focus(pose,p) {
     const away=move(pose,{right:1.5});
     pose=away===pose ? move(pose,{right:-1.5}) : away;
   }
-  const [x,y,z]=logAt(pose.position,p);
-  return {...pose,heading:Math.atan2(x,y),pitch:Math.atan2(z,Math.hypot(x,y))};
+  return focusDirection(pose,frame(pose).local(logAt(pose.position,p)));
 }
-function mix(a,b,t) {
-  if(t<=0) return a;
-  if(t>=1) return b;
-  const position=a.position.map((x,i)=>x+t*(b.position[i]-x));
-  return {position,heading:a.heading+wrap(b.heading-a.heading)*t,pitch:a.pitch+t*(b.pitch-a.pitch),roll:mixRoll(a,b,t)};
-}
+const mix=(a,b,t)=>glide(a,b,t,logAt,advance,pointValid);
 const home=()=>focus({position:[0,0,0],heading:0,pitch:0},center);
 // A reflection across the next pentagon side moves the origin by two
 // inradii. It also turns the fibre by π + 2a, or -π/5 modulo its period.
@@ -157,7 +147,7 @@ const examples=twoRings(5,(angle,level)=>
   PI/10,PI/5);
 export const slModel={
   name:'SL₂(ℝ) cover',id:'sl2-cover-v1',axes:['X','Y','Z'],exampleName:'Staggered pentagons',examples,
-  home,turn,move,mix,focus,reverse:pose=>turn(pose,PI,-2*pose.pitch),
+  home,turn,move,mix,focus,reverse,
   coordinates,fromCoordinates,observerPoint:pose=>[...pose.position],
   pointValid,samePoint,images,pointAt,R
 };

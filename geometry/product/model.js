@@ -1,21 +1,20 @@
-import {mixRoll} from '../../core/roll.js';
+import {orient,frame,lookAxes,mixOrientation} from '../../core/orientation.js';
 import {productView} from './view.js';
 import {sphericalOffset} from '../volume/spherical-grid.js';
 import {twoRings} from '../patterns.js';
-import {add,sub,dot,scale,norm,unit,clamp} from '../../core/vector.js';
+import {add,sub,dot,scale,norm,unit,cross} from '../../core/vector.js';
 
 export const R=10;
 export const SIDE=R*Math.acos(1/3);
 const PI=Math.PI;
 const verticalLimit=1e10;
 const base=p=>p.slice(0,3);
-const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const mix=(a,s,b,t)=>add(scale(a,s),scale(b,t));
 const tangent=(p,v)=>sub(v,scale(p,dot(v,p)));
 
 // Position = a unit vector on the sphere and an independent physical height.
-// The horizontal frame is transported along great circles. Pitch is measured
-// from that frame, making vertical motion independent of where the eye looks.
+// Transport the horizontal basis along great circles, then resolve the
+// camera relative to this basis and the line direction.
 export function chart([x,y,z]) {
   const u=x/R, v=y/R, cu=Math.cos(u),su=Math.sin(u),cv=Math.cos(v),sv=Math.sin(v);
   return {position:[su*cv,sv,cu*cv,z], right:[cu,0,-su],pitch:0};
@@ -32,11 +31,17 @@ const pointValid=p=>Array.isArray(p) && p.length===4 && p.every(Number.isFinite)
   && Math.abs(norm(base(p))-1)<1e-8 && Math.abs(p[3])<=verticalLimit;
 const samePoint=(p,q)=>norm(sub(p,q))<1e-9 && Math.abs(p[3]-q[3])<1e-8;
 const north=pose=>cross(pose.position,pose.right);
-function turn(pose,yaw,pitch) {
-  return {...pose,right:unit(mix(pose.right,Math.cos(yaw),north(pose),-Math.sin(yaw))),
-          pitch:clamp(pose.pitch+pitch,-PI/2,PI/2)};
+// A tangent vector on the sphere stores the bearing. Express changes
+// relative to it to avoid a coordinate seam or a pole in the sphere.
+function withBearing(pose,{heading,pitch,roll}) {
+  const right=unit(mix(pose.right,Math.cos(heading),north(pose),-Math.sin(heading)));
+  return {...pose,right,pitch,roll};
 }
-function reverse(pose) {return turn(pose,PI,-2*pose.pitch);}
+function reframe(pose,columns) {
+  return withBearing(pose,orient({},columns.map(frame(pose).world)));
+}
+function turn(pose,yaw,pitch) {return reframe(pose,lookAxes(yaw,pitch));}
+function reverse(pose) {return turn(pose,PI,0);}
 // Look down on the two wider squares so their corners remain separate
 // and clear the screen edges even on a narrow phone.
 function home() {return focus(chart([0,0,1.6*SIDE]),[0,1,0,SIDE/2]);}
@@ -77,9 +82,9 @@ function travel(pose,horizontal,vertical) {
   return {...pose,position:[...q,z],right};
 }
 function move(pose,{right=0,forward=0,lift=0}) {
-  const {horizontal,vertical}=localFrame(pose).world([right,0,forward]);
-  if(Math.abs(pose.position[3]+vertical+lift)>verticalLimit) return pose;
-  return travel(pose,horizontal,lift+vertical);
+  const {horizontal,vertical}=localFrame(pose).world([right,lift,forward]);
+  if(Math.abs(pose.position[3]+vertical)>verticalLimit) return pose;
+  return travel(pose,horizontal,vertical);
 }
 function pointAt(pose,direction,distance) {
   const {horizontal,vertical}=localFrame(pose).world(direction);
@@ -113,9 +118,8 @@ function focus(pose,p) {
   // At the antipode, step along the sphere even if screen-right is vertical.
   if(!image || image.distance<.05) pose=travel(pose,scale(pose.right,1.5),0);
   const h=horizontalLog(pose.position,p);
-  const x=dot(h,pose.right),y=dot(h,north(pose));
-  const pitch=Math.atan2(p[3]-pose.position[3],norm(h));
-  return turn(pose,Math.atan2(x,y),pitch-pose.pitch);
+  const [x,y,z]=localFrame(pose).local(h,p[3]-pose.position[3]);
+  return turn(pose,Math.atan2(x,z),Math.atan2(y,Math.hypot(x,z)));
 }
 function interpolate(a,b,t) {
   if(t<=0) return a;
@@ -124,8 +128,7 @@ function interpolate(a,b,t) {
   const height=b.position[3]-a.position[3];
   const end=travel(a,delta,height);
   const yaw=Math.atan2(-dot(b.right,north(end)),dot(b.right,end.right));
-  const pose=turn(travel(a,scale(delta,t),height*t),yaw*t,(b.pitch-a.pitch)*t);
-  return {...pose,roll:mixRoll(a,b,t)};
+  return withBearing(travel(a,scale(delta,t),height*t),mixOrientation(a,{...b,heading:yaw},t));
 }
 
 // Align both squares with matching grid vertices on the +Y cube face.
@@ -137,7 +140,7 @@ const examples=twoRings(4,(a,level)=>[
 
 export const product={
   id:'sphere-line-v1',name:'Sphere × line',axes:['X','Y','Z'],exampleName:'Stacked spherical squares',examples,
-  home,corner,reverse,move,turn,focus,mix:interpolate,chartAxes,
+  home,corner,reverse,move,turn,reframe,focus,mix:interpolate,chartAxes,
   observerPoint:pose=>[...pose.position],pointValid,samePoint,coordinates,fromCoordinates,
   images,pointAt,gridHit,foot:p=>[...base(p),0],R
 };
