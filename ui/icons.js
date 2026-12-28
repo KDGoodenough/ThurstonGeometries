@@ -1,4 +1,6 @@
 const paths = {
+  move:'<path d="M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3m4 4 3 3 3-3m4-10 3 3-3 3"/>',
+  look:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.25"/>',
   globe:'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4.3" ry="9"/><path d="M3 12h18"/>',
   triangle:'<path d="M9.8 6.7 4.9 16m2.1 2h10M14 6.7 19 16"/><circle cx="12" cy="5" r="2.4"/><circle cx="4.3" cy="18.3" r="2.4"/><circle cx="19.7" cy="18.3" r="2.4"/>',

@@ -1,3 +1,4 @@
+import {twoRings} from '../patterns.js';
 import {add,sub,dot,scale,norm,unit,clamp} from '../../core/vector.js';
 
 export const R=10;
@@ -33,7 +34,7 @@ function turn(pose,yaw,pitch) {
           pitch:clamp(pose.pitch+pitch,-PI/2,PI/2)};
 }
 function reverse(pose) {return turn(pose,PI,-2*pose.pitch);}
-function home() {return turn(chart([0,0,4.7]),.37,-.24);}
+function home() {return focus(chart([0,0,1.1*SIDE]),[0,1,0,SIDE/2]);}
 function corner(height=10) {
   const p=chart([-PI*R/4,R*Math.asin(1/Math.sqrt(3)),height]);
   return {...p,pitch:-PI/2};
@@ -123,13 +124,14 @@ function interpolate(a,b,t) {
   return turn(travel(a,scale(delta,t),height*t),yaw*t,(b.pitch-a.pitch)*t);
 }
 
-const examples=[
-  ['mint',-.47,.04,8],['amber',-.2,.22,12],['lilac',.07,.08,17],
-  ['rose',.46,.17,10],['blue',.245,-.12,6.6]
-].map(([color,x,y,d])=>({position:pointAt(home(),unit([x,y,1]),d),color}));
+// The +Y cube face projects to a spherical tile. Halve its planar
+// offsets before projecting, and place the rings at the quarter heights.
+const examples=twoRings(4,(a,level)=>[
+  ...unit([Math.SQRT1_2*Math.cos(a),1,Math.SQRT1_2*Math.sin(a)]), SIDE*(.5+level/4)
+],PI/4);
 
 export const product={
-  id:'sphere-line-v1',name:'Sphere × line',axes:['X','Y','Z'],examples,
+  id:'sphere-line-v1',name:'Sphere × line',axes:['X','Y','Z'],exampleName:'Stacked spherical squares',examples,
   home,corner,reverse,move,turn,focus,mix:interpolate,chartAxes,
   observerPoint:pose=>[...pose.position],pointValid,samePoint,coordinates,fromCoordinates,
   images,pointAt,gridHit,foot:p=>[...base(p),0],R

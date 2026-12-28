@@ -1,4 +1,5 @@
-import {clamp,scale,unit} from '../../core/vector.js';
+import {pentagon,twoRings} from '../patterns.js';
+import {clamp,scale} from '../../core/vector.js';
 
 // Unit tangent bundle of the Poincare disk with the Sasaki metric, lifted
 // so turns are real numbers. Positions [x,y,t] use disk coordinates and an
@@ -6,6 +7,7 @@ import {clamp,scale,unit} from '../../core/vector.js';
 // and fibre speed, all in physical units. The metric divided by R² is
 // 4|dz|²/(1-|z|²)² + (dt + 2 Im(conj(z)dz)/(1-|z|²))².
 export const R=9;
+export const PERIOD=Math.PI/2;
 const PI=Math.PI,TAU=2*PI;
 const MAX_RADIUS=9;
 const wrap=t=>t-TAU*Math.floor((t+PI)/TAU);
@@ -146,13 +148,19 @@ function mix(a,b,t) {
   const position=a.position.map((x,i)=>x+t*(b.position[i]-x));
   return {position,heading:a.heading+wrap(b.heading-a.heading)*t,pitch:a.pitch+t*(b.pitch-a.pitch)};
 }
-const home=()=>({position:[0,0,.4],heading:.32,pitch:-.29});
-const examples=[
-  ['mint',-.47,.04,8],['amber',-.2,.22,12],['lilac',.07,.08,17],
-  ['rose',.46,.17,10],['blue',.245,-.12,6.6]
-].map(([color,x,y,d])=>({position:pointAt(home(),unit([x,y,1]),d),color}));
+const home=()=>focus({position:[0,0,0],heading:0,pitch:0},center);
+// A reflection across the next pentagon side moves the origin by two
+// inradii. It also turns the fibre by π + 2a, or -π/5 modulo its period.
+const a=2*PI/5,d=Math.tanh(pentagon.inradius);
+const center=[d*Math.cos(a),d*Math.sin(a),PI+2*a-4*PERIOD];
+// Halfway to the corners in the base, a quarter period above and below.
+// The lower pentagon faces corners, the upper one faces side midpoints.
+const radius=Math.tanh(pentagon.radius/4);
+const examples=twoRings(5,(angle,level)=>
+  translate(center,radius*Math.cos(angle),radius*Math.sin(angle),center[2]+level*PERIOD/4),
+  PI/10,PI/5);
 export const slModel={
-  name:'SL₂(ℝ) cover',id:'sl2-cover-v1',axes:['X','Y','Z'],examples,
+  name:'SL₂(ℝ) cover',id:'sl2-cover-v1',axes:['X','Y','Z'],exampleName:'Staggered pentagons',examples,
   home,turn,move,mix,focus,reverse:pose=>turn(pose,PI,-2*pose.pitch),
   coordinates,fromCoordinates,observerPoint:pose=>[...pose.position],
   pointValid,samePoint,images,pointAt,R

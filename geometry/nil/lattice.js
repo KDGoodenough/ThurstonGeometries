@@ -20,7 +20,8 @@ export const repeat={
   reach,isSource:model.samePoint,
   explanation:'Each cell gets a copy. Move one cell along X and the Z coordinate shifts by Y. The order of X and Y steps changes the final height.',
   range:depth=>horizon(depth,reach,4.35*S),
-  prepare([x,y,z],depth=1) {
+  prepare([x,y,z],depth=1,view) {
+    const local=view && frame(view.pose).local;
     const reach=this.range(depth),n=Math.floor(reach/S+.5);
     return p=>{
       const result=[];
@@ -35,7 +36,12 @@ export const repeat={
         const bound=reach+reach*reach/(4*S);
         for(let k=Math.ceil((-bound-excess)/S);k<=(bound-excess)/S;k++) {
           const v=logarithm(dx,dy,excess+k*S);
-          if(v && v[0]**2+v[1]**2+v[2]**2<=reach**2) result.push(translate(p,i,j,k));
+          if(!v || v[0]**2+v[1]**2+v[2]**2>reach**2) continue;
+          if(local) {
+            const [u,vv,w]=local(v),{cx,cy,f}=view.lens;
+            if(w<=0 || Math.abs(u)*f>w*(cx+20) || Math.abs(vv)*f>w*(cy+20)) continue;
+          }
+          result.push(translate(p,i,j,k));
         }
       }
       return result;

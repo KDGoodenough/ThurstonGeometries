@@ -35,10 +35,11 @@ function spherical(n,R) {
   }
   const ambient=(B,v)=>B[0].map((_,j)=>B.reduce((sum,e,i)=>sum+v[i]*e[j],0));
   const inner=(a,b)=>a.reduce((sum,x,i)=>sum+x*b[i],0);
-  function advance(p,v,t,frame) {
+  function advance(p,v,t,frame,target) {
     const B=basis(p), d=norm(base(v)), u=d ? scale(v,1/d) : [0,0,0];
     const c=Math.cos(t*d/R),s=Math.sin(t*d/R),dir=ambient(B,u);
-    const position=[...dir.map((x,i)=>c*p[i]+s*x),...height(p,v,t)];
+    // Avoid changing tangent frames at the equator due to roundoff.
+    const position=t===1 && target ? target : [...dir.map((x,i)=>c*p[i]+s*x),...height(p,v,t)];
     if(!frame) return {position};
     const end=basis(position);
     return {position,frame:frame.map(e=>{
@@ -56,7 +57,7 @@ function spherical(n,R) {
       return [...w.map(x=>factor*x),...(n===2 ? [q[3]-p[3]] : [])];
     },
     exp:(p,v)=>advance(p,v,1).position,
-    carry:(p,q,v,f,t)=>advance(p,v,t,f)
+    carry:(p,q,v,f,t)=>advance(p,v,t,f,q)
   };
 }
 

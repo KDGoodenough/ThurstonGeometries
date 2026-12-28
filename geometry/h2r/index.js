@@ -1,9 +1,9 @@
-import {horizon} from '../depth.js';
+import {deepHorizon} from '../depth.js';
 import {add,scale} from '../../core/vector.js';
 import {paintCompass} from '../../render/compass.js';
 import {finishBackground} from '../../render/film.js';
 import {model,R,inner,axes} from './model.js';
-import {vertices,side,radius,fold,act,patch,key,edge,hit,repeat} from './tiling.js';
+import {vertices,side,radius,fold,act,patch,key,edge,hit,repeat,distantColumns} from './tiling.js';
 
 const maxRange=4.4;
 let mesh;
@@ -30,8 +30,9 @@ function buildMesh() {
 }
 
 function draw(pose,wire,details,depth=1) {
-  const reach=R*horizon(depth,3.15,maxRange),layers=Math.floor(reach/side+1);
-  const postLimit=Math.cosh(reach/R),arcLimit=Math.cosh((reach+side/2)/R);
+  const reach=R*deepHorizon(depth,3.15,maxRange),layers=Math.floor(reach/side+1);
+  const dense=Math.min(maxRange,reach/R);
+  const postLimit=Math.cosh(dense),arcLimit=Math.cosh(dense+side/(2*R));
   mesh??=buildMesh();
   const steps=[],eye=fold(pose.position,steps);
   // Reflect both axes together. An odd reflection reverses handedness.
@@ -44,20 +45,24 @@ function draw(pose,wire,details,depth=1) {
     return [k*x,k*y];
   }
   const local=([x,y],dz)=>[x,c*dz-s*y,s*dz+c*y];
-  const fade=(h2,dz)=>Math.max(0,1-(h2+dz*dz)/(reach*reach))**2;
-  function post([x,y],detail) {
+  const fade=(h2,dz,limit=reach)=>{
+    const d2=h2+dz*dz;
+    const thinning=limit===reach ? 1 : Math.min(1,Math.max(0,(limit-Math.sqrt(d2))/(.35*R)));
+    return Math.max(0,1-d2/(reach*reach))**2*thinning;
+  };
+  function post([x,y],detail,limit) {
     const h=[x,y],d2=x*x+y*y;
     for(let i=-layers;i<=layers;i++) {
       const dz=base+i*side;
-      const alpha=fade(d2,dz+side/2)*(detail ? .27 : .95);
+      const alpha=fade(d2,dz+side/2,limit)*(detail ? .27 : .95);
       if(alpha>.012) wire.edge(local(h,dz),local(h,dz+side),alpha,detail,false);
-      if(!detail && fade(d2,dz)>.09) wire.node(local(h,dz),fade(d2,dz));
+      if(!detail && fade(d2,dz,limit)>.09) wire.node(local(h,dz),fade(d2,dz,limit));
     }
   }
   for(const p of mesh.posts) if(-inner(eye,p)<postLimit) post(log(p),false);
   for(const {mid,points} of mesh.arcs) {
     const ch=-inner(eye,mid);
-    if(ch>arcLimit) continue;
+    if(ch>arcLimit || (depth>2 && ch>postLimit)) continue;
     // At great distance the arc spans only a few pixels. Decimate
     // these samples and leave the subdivisions in the foreground.
     const far=ch>Math.cosh(3.1);
@@ -70,6 +75,36 @@ function draw(pose,wire,details,depth=1) {
         const dz=base+i*side,detail=!Number.isInteger(i);
         const alpha=fade(d2,dz)*(detail ? .27 : .95);
         if(alpha>.012) wire.edge(local(a,dz),local(b,dz),alpha,detail,false);
+      }
+    }
+  }
+  if(depth<=2) return;
+  // Distant pentagons subtend only a few pixels. Use one segment per
+  // side and draw each shared post or edge at most once.
+  const posts=new Set(),edges=new Set();
+  for(const {cell,limit} of distantColumns(eye,steps,maxRange,reach/R)) {
+    if(-inner(eye,cell.p)<Math.cosh(maxRange-radius)) continue;
+    if(wire.lens) {
+      // Horizontal logarithms shrink distances, so all five corners
+      // lie within one circumradius of the projected center.
+      const [x,y]=log(cell.p),margin=radius*R;
+      const front=c*y+Math.abs(s)*(limit*R+side)+margin;
+      if(front<=0 || Math.abs(x)>margin+front*wire.lens.cx/wire.lens.f) continue;
+    }
+    const ring=cell.ring??=vertices.map(v=>act(v,cell.steps));
+    for(let i=0;i<5;i++) {
+      const a=ring[i],b=ring[(i+1)%5],id=key(a);
+      if(-inner(eye,a)>=postLimit && !posts.has(id)) {
+        posts.add(id);
+        post(log(a),false,limit*R);
+      }
+      const mid=scale(add(a,b),.5/Math.cosh(side/(2*R)));
+      if(-inner(eye,mid)<=postLimit || edges.has(key(mid))) continue;
+      edges.add(key(mid));
+      const u=log(a),v=log(b),[x,y]=log(mid),d2=x*x+y*y;
+      for(let j=-layers;j<=layers;j++) {
+        const dz=base+j*side,alpha=.95*fade(d2,dz,limit*R);
+        if(alpha>.012) wire.edge(local(u,dz),local(v,dz),alpha,false,false);
       }
     }
   }

@@ -17,6 +17,12 @@ export function clipSegment(lens, a, b, near=.015) {
     if (v<0) max=Math.min(max,-u/v);
     if (min>=max) return null;
   }
-  return [add(a,scale(delta,min)),add(a,scale(delta,max))];
+  const ends=[add(a,scale(delta,min)),add(a,scale(delta,max))];
+  // Spherical arcs carry the eye dot product as a homogeneous coordinate.
+  if(a.length===4) {
+    ends[0].push(a[3]+min*(b[3]-a[3]));
+    ends[1].push(a[3]+max*(b[3]-a[3]));
+  }
+  return ends;
 }
 

@@ -12,7 +12,7 @@ function configure(canvas,w,h,dpr) {
 }
 
 /** Geometry-specific scenery, shared point overlay, and small orientation widget.
- * Only repaint the scenery when the view changes. Pointer hover is cheap.
+ * Only repaint the scenery when the view changes.
  */
 export class Viewport {
   constructor(model,environment,canvas,backdrop,gizmo,overlay) {
@@ -44,7 +44,7 @@ export class Viewport {
       return Math.hypot(m.x-x,m.y-y)<=hit;
     })?.point;
   }
-  draw(pose,points,settings,hover,ghost,cornerAngle,alternate,experiment) {
+  draw(pose,points,settings,selection,ghost,cornerAngle,alternate,experiment) {
     const {lens,ctx,environment}=this;
     if(this.dirty) {
       if(this.cells) paintVolume(this.bg,pose,lens,this.cells,settings,!!cornerAngle);
@@ -64,10 +64,10 @@ export class Viewport {
       ctx.restore();
     }
     for(const m of this.markers) {
-      const selected=hover?.id===m.point.id,labels=settings.labels || activeLab;
+      const selected=selection?.id===m.point.id,labels=settings.labels || activeLab;
       if(m.point.copy) {
-        const active=selected && hover.copy && this.repeat.isSource(hover.position,m.point.position);
-        paintCopy(ctx,m,{labels,selected,active,muted:(hover || activeLab) && !selected});
+        const active=selected && selection.copy && this.repeat.isSource(selection.position,m.point.position);
+        paintCopy(ctx,m,{labels,selected,active,muted:(selection || activeLab) && !selected});
       } else paintMarker(ctx,m,{labels,selected});
     }
     if(activeLab) experiment.draw(ctx,lens,pose,this.markers,Boolean(this.repeat),settings.viewDepth);

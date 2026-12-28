@@ -86,7 +86,9 @@ function mesh(eye,details,depth) {
     const center=.5*Math.log(A/B),half=Math.acosh(bound/Math.sqrt(A*B));
     line(Math.max(1,Math.ceil(14*half)),t=>project(x,y,center+(2*t-1)*half),false);
     for(let k=-3;k<=3;k++) {
-      const point=project(x,y,(k+.5-w)*H/R);
+      const z=(k+.5-w)*H/R;
+      if(Math.abs(z-center)>half) continue;
+      const point=project(x,y,z);
       if(point) nodes.push(point);
     }
   }

@@ -5,21 +5,83 @@ const keys = new Set(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','ShiftLeft','Shi
 const typing = target => target.matches('input:not([type="checkbox"]):not([type="range"]),select,textarea,[contenteditable=true]');
 const axis = (set,positive,negative) => Number(set.has(positive)) - Number(set.has(negative));
 
+// A control owns one pointer until release. A second thumb can use any
+// other control without stealing this one, even if the thumbs cross.
+function bindHold(element,poll,update,clear) {
+  let owner=null;
+  function reset() {
+    const id=owner;
+    owner=null;
+    clear();
+    if(id!==null && element.hasPointerCapture(id)) element.releasePointerCapture(id);
+  }
+  element.addEventListener('pointerdown',e=>{
+    if(owner!==null || e.button!==0) return;
+    poll();
+    owner=e.pointerId;
+    element.setPointerCapture(owner);
+    update(e);
+  });
+  element.addEventListener('pointermove',e=>{
+    if(e.pointerId===owner) update(e);
+  });
+  for(const name of ['pointerup','pointercancel','lostpointercapture']) {
+    element.addEventListener(name,e=>{
+      if(e.pointerId!==owner) return;
+      if(name==='pointerup') poll();
+      reset();
+    });
+  }
+  return reset;
+}
+
+function bindStick(element,poll,look=false) {
+  const knob=element.firstElementChild;
+  const stick={x:0,y:0};
+  stick.reset=bindHold(element,poll,e=>{
+    const rect=element.getBoundingClientRect();
+    if(!rect.width) return stick.reset();
+    const x=e.clientX-rect.left-rect.width/2, y=e.clientY-rect.top-rect.height/2;
+    const range=rect.width*.31;
+    const distance=Math.hypot(x,y);
+    const scale=Math.max(range,distance);
+    knob.style.transform='translate('+x/scale*range+'px,'+y/scale*range+'px)';
+
+    // A small neutral zone and a gentle response near center allow
+    // precise aiming. At the rim the camera turns at full speed.
+    let gain=1/scale;
+    if(look) {
+      const t=clamp((distance/range-.12)/.88,0,1);
+      gain=distance ? t*(.5+.5*t)/distance : 0;
+    }
+    stick.x=x*gain;
+    stick.y=y*gain;
+  },()=>{
+    stick.x=stick.y=0;
+    knob.style.transform='';
+  });
+  return stick;
+}
+
 /** Translate raw input into motion intents. No world coordinates here. */
 export function bindNavigation(canvas, actions, speed) {
   const held=new Set();
   let active=null, dragging=false;
-  let stickX=0, stickY=0;
-  const lifts=new Set();
-  const stick=document.querySelector('#stick');
-  const knob=stick.firstElementChild;
-
   let last=performance.now();
+  const move=bindStick(document.querySelector('#stick'),poll);
+  const look=bindStick(document.querySelector('#lookStick'),poll,true);
+  const lifts=new Set();
+  const liftResets=Array.from(document.querySelectorAll('#lift button'),(btn,i)=>
+    bindHold(btn,poll,()=>lifts.add(i),()=>lifts.delete(i)));
+
   function reset() {
     held.clear();
-    lifts.clear();
-    stickX=stickY=0;
-    knob.style.transform='';
+    move.reset();
+    look.reset();
+    for(const release of liftResets) release();
+    endDrag();
+  }
+  function endDrag() {
     active=null;
     dragging=false;
     canvas.classList.remove('dragging');
@@ -90,7 +152,9 @@ export function bindNavigation(canvas, actions, speed) {
     canvas.classList.remove('dragging');
     if(e.pointerType!=='touch') actions.hover({x:e.clientX,y:e.clientY});
   });
-  canvas.addEventListener('lostpointercapture',e=>{ if(active?.id===e.pointerId) reset(); });
+  for(const name of ['pointercancel','lostpointercapture']) {
+    canvas.addEventListener(name,e=>{if(active?.id===e.pointerId) endDrag();});
+  }
   canvas.addEventListener('pointerleave',()=>{ if(!active) actions.hover(null); });
   canvas.addEventListener('wheel',e=>{
     if(e.ctrlKey || e.metaKey) return;
@@ -98,24 +162,6 @@ export function bindNavigation(canvas, actions, speed) {
     actions.scroll(clamp(e.deltaY * (e.deltaMode===1?16:e.deltaMode===2?500:1),-300,300));
   },{passive:false});
 
-  // Independent pointer captures let a touch user walk and turn at the same time.
-  function stickMove(e) {
-    if(!stick.hasPointerCapture(e.pointerId)) return;
-    const rect=stick.getBoundingClientRect();
-    const x=e.clientX-rect.x-rect.width/2, y=e.clientY-rect.y-rect.height/2;
-    const range=rect.width*.31;
-    const scale=Math.max(range,Math.hypot(x,y));
-    stickX=x/scale;
-    stickY=y/scale;
-    knob.style.transform='translate('+stickX*range+'px,'+stickY*range+'px)';
-  }
-  stick.addEventListener('pointerdown',e=>{stick.setPointerCapture(e.pointerId);stickMove(e);});
-  stick.addEventListener('pointermove',stickMove);
-  stick.addEventListener('lostpointercapture',()=>{stickX=stickY=0;knob.style.transform='';});
-  document.querySelectorAll('#lift button').forEach((btn,i)=>{
-    btn.addEventListener('pointerdown',e=>{btn.setPointerCapture(e.pointerId);lifts.add(i);});
-    btn.addEventListener('lostpointercapture',()=>lifts.delete(i));
-  });
   // Integrate up to key transitions too, even when a short press lies
   // entirely between animation frames on a slower device.
   poll.reset=reset;
@@ -124,12 +170,13 @@ export function bindNavigation(canvas, actions, speed) {
     const now=performance.now();
     const dt=clamp((now-last)/1000,0,.35);
     last=now;
-    if(!dt || (!held.size && !lifts.size && !stickX && !stickY)) return;
-    const right=axis(held,'KeyD','KeyA')+stickX;
-    const forward=axis(held,'KeyW','KeyS')-stickY;
+    if(!dt || (!held.size && !lifts.size && !move.x && !move.y && !look.x && !look.y)) return;
+    const right=axis(held,'KeyD','KeyA')+move.x;
+    const forward=axis(held,'KeyW','KeyS')-move.y;
     const lift=axis(held,'KeyE','KeyQ')+axis(lifts,0,1);
-    const yaw=axis(held,'ArrowRight','ArrowLeft'), pitch=axis(held,'ArrowUp','ArrowDown');
-    if(yaw || pitch) actions.rotate(yaw*dt*1.6,pitch*dt*1.6);
+    const yaw=axis(held,'ArrowRight','ArrowLeft')*1.6+look.x*2;
+    const pitch=axis(held,'ArrowUp','ArrowDown')*1.6-look.y*2;
+    if(yaw || pitch) actions.rotate(yaw*dt,pitch*dt);
     if(right || forward || lift) {
       const boost=held.has('ShiftLeft') || held.has('ShiftRight');
       const step=dt*speed()*(boost?3:1)/Math.max(1,Math.hypot(right,forward,lift));

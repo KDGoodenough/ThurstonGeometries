@@ -1,19 +1,9 @@
+import {L,H,c,s,planar,layer} from './frame.js';
 import {horizon} from '../depth.js';
 import {R,inverse,lookup,absolute} from './geodesic.js';
 import {model,copyImages} from './model.js';
 
-// The rows of P = [[c,s],[-s,c]] are orthonormal eigenvectors of M.
-// Thus diag(λ,1/λ) P = P M where M = [[2,1],[1,1]] is integral with
-// determinant one. Moving up one level maps the planar lattice onto
-// itself. The repeat group consists of left translations by
-// (L P (i,j), k H), i,j,k integers.
-const phi=(1+Math.sqrt(5))/2,c=1/Math.hypot(1,1/phi),s=c/phi;
-export const L=11,H=R*Math.log(phi*phi);
-export const planar=(i,j)=>[L*(c*i+s*j),L*(c*j-s*i)];
-export function layer([x,y,z],k=Math.round(z/H)) {
-  const a=Math.exp(k*H/R);
-  return [(c*x/a-s*y*a)/L,(s*x/a+c*y*a)/L,z/H-k];
-}
+export {L,H,planar,layer};
 export function translate([x,y,z],i,j,k) {
   const [u,v]=planar(i,j),a=Math.exp(k*H/R);
   return [u+a*x,v+y/a,z+k*H];
@@ -47,26 +37,36 @@ export const repeat={
         // constant momenta. Replacing both mobility integrals by their
         // maximum gives the 2D hyperbolic lower bound.
         const radius2=2*(bound-Math.cosh(z));
-        const count=Math.ceil(Math.sqrt(radius2)*R/L*Math.max(q,1/q)+.5);
-        for(let i=-count;i<=count;i++) for(let j=-count;j<=count;j++) {
-          const [dx,dy]=planar(i+du,j+dv);
-          if((dx*q/R)**2+(dy/q/R)**2>radius2+1e-10) continue;
-          const d=[dx*a/R,dy/a/R,z];
-          let v=lookup(d);
-          if(!v) continue;
-          let distance=Math.hypot(...v)*R;
-          if(Math.abs(distance-reach)<.01 || distance<2) {
-            v=inverse(d);
-            if(!v) continue;
-            distance=R*Math.hypot(...v);
-          }
-          if(distance<=reach) {
-            const image=absolute(eye,d);
-            if(!model.pointValid(image)) continue;
-            if(model.samePoint(p,image)) results.push(p);
-            else {
-              copyImages.set(image,{eye,velocity:v});
-              results.push(image);
+        // Intersect the centered disk with each lattice row. A square
+        // bounding box would grow rapidly at steep viewing angles.
+        const j2=(L/R)**2*((q*s)**2+(c/q)**2);
+        const slope=(L/R)**2*c*s*(q*q-1/(q*q))/j2;
+        const spacing2=(L/R)**4/j2;
+        const count=Math.ceil(Math.sqrt(radius2/spacing2)+.5);
+        for(let i=-count;i<=count;i++) {
+          const center=-dv-slope*(i+du);
+          const remaining=radius2+1e-10-spacing2*(i+du)**2;
+          if(remaining<0) continue;
+          const half=Math.sqrt(remaining/j2);
+          for(let j=Math.ceil(center-half);j<=center+half;j++) {
+            const [dx,dy]=planar(i+du,j+dv);
+            const horizontal2=(dx*q/R)**2+(dy/q/R)**2;
+            if(horizontal2>radius2+1e-10) continue;
+            const d=[dx*a/R,dy/a/R,z];
+            let velocity=lookup(d);
+            let distance=velocity ? Math.hypot(...velocity)*R : Infinity;
+            if(Math.abs(distance-reach)<.01 || distance<2) {
+              velocity=inverse(d);
+              distance=velocity ? R*Math.hypot(...velocity) : Infinity;
+            }
+            if(distance<=reach) {
+              const image=absolute(eye,d);
+              if(!model.pointValid(image)) continue;
+              if(model.samePoint(p,image)) results.push(p);
+              else {
+                copyImages.set(image,{eye,velocity});
+                results.push(image);
+              }
             }
           }
         }

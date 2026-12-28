@@ -5,35 +5,41 @@ export function pointName(index) {
   return name;
 }
 
-/** Geometry-specific, versioned data with bounded undo/redo history.
- * A stored empty array means the user chose an empty world.
+/** One active scene per tab. Reloading can recover the current edit, but
+ * changing geometry always starts a new history and a fresh set of points.
+ * The former per-geometry localStorage records are left untouched.
  */
 export class Points {
-  constructor(model, colors, storage) {
+  constructor(model, colors, storage, fresh=false) {
     this.model = model;
     this.colors = colors;
     this.storage = storage;
-    this.key = 'geometries.points.' + model.id;
+    this.key = 'geometries.current-points.v2';
     this.undoStack = [];
     this.redoStack = [];
     this.examples = () => model.examples.map((p,id) => ({...p,id}));
     this.items = this.examples();
     this.persistent = Boolean(storage);
+    if (fresh) { this.save(); return; }
     try {
       const raw = storage?.getItem(this.key);
       if (raw != null) {
-        const saved = JSON.parse(raw);
+        const {modelId, items:saved} = JSON.parse(raw);
+        if (modelId !== model.id) { this.save(); return; }
         if (!Array.isArray(saved) || !saved.every(p => this.valid(p)) ||
             new Set(saved.map(p=>p.id)).size !== saved.length) throw Error('Invalid saved points');
         this.items = saved;
       }
     } catch { this.persistent = false; }
   }
+  switchTo(model) {
+    return model===this.model ? this : new Points(model,this.colors,this.storage,true);
+  }
   valid(p) {
     return p && Number.isSafeInteger(p.id) && p.id >= 0 && this.model.pointValid(p.position) && this.colors.includes(p.color);
   }
   save() {
-    try { if (this.persistent) this.storage.setItem(this.key, JSON.stringify(this.items)); }
+    try { if (this.persistent) this.storage.setItem(this.key, JSON.stringify({modelId:this.model.id,items:this.items})); }
     catch { this.persistent = false; }
   }
   commit(items) {

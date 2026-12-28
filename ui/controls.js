@@ -96,7 +96,7 @@ export function closeColors() {
 export function renderList(points,focus,remove) {
   $('count').textContent=$('total').textContent=points.items.length;
   $('list').replaceChildren();
-  $('persistence').textContent=points.persistent?'Saved in this browser':'Session only · Browser storage unavailable';
+  $('pointStatus').textContent=points.persistent?'Switching geometry resets your points.':'Points reset when you switch geometry or reload.';
   if(!points.items.length) $('list').innerHTML='<p>No points yet. Use Place point or enter coordinates below.</p>';
   for(const point of points.items) {
     const row=document.createElement('div');
@@ -170,7 +170,7 @@ export function bindSettings(settings,defaults,onChange) {
       onChange(key);
     };
   }
-  $('defaults').onclick=()=>{Object.assign(settings,defaults);sync();onChange('fov');};
+  $('defaults').onclick=()=>{Object.assign(settings,defaults);sync();onChange('defaults');};
   sync();
   return sync;
 }

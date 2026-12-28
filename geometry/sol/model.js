@@ -1,3 +1,5 @@
+import {L,H,planar} from './frame.js';
+import {twoRings} from '../patterns.js';
 import {add,sub,dot,norm,unit,scale,clamp} from '../../core/vector.js';
 import {R,range,absolute,relative,inverse,shoot,steps} from './geodesic.js';
 
@@ -16,7 +18,7 @@ function turn({position,frame:[r,u,f]},yaw,pitch) {
   const y=mix(f,Math.cos(yaw),r,Math.sin(yaw));
   return {position,frame:[x,mix(u,Math.cos(pitch),y,-Math.sin(pitch)),mix(y,Math.cos(pitch),u,Math.sin(pitch))]};
 }
-const home=()=>turn({position:[6,1.5,1.6],frame:[basis[0],basis[2],basis[1]]},.35,-.18);
+const home=()=>focus({position:[6,1,1.6],frame:[basis[0],basis[2],basis[1]]},center);
 function pointAt(pose,ray,length) {
   const v=scale(world(pose,ray),length/R);
   return absolute(pose.position,shoot(...v,steps(v)));
@@ -78,13 +80,17 @@ function interpolate(a,b,t) {
   return {position:mid.position,frame};
 }
 
-const examples=[
-  ['mint',-.47,.04,7],['amber',-.2,.22,10],['lilac',.07,.08,13],
-  ['rose',.46,.17,9],['blue',.245,-.12,6]
-].map(([color,x,y,d])=>({position:pointAt(home(),unit([x,y,1]),d),color}));
+// Center the pair on the same lattice column. The horizontal metric
+// scales X and Y reciprocally, so each ring is square in its own layer.
+// At ±H/4 one diagonal of each ring follows a lattice midline.
+const center=[...planar(.5,1.5),0];
+const examples=twoRings(4,(a,level)=>{
+  const z=level*H/4,k=Math.exp(z/R),r=L/3;
+  return [center[0]+r*k*Math.cos(a),center[1]+r*Math.sin(a)/k,z];
+},Math.PI/4);
 
 export const model={
-  id:'sol-v1',name:'Sol',axes:['X','Y','Z'],examples,R,range:R*range,
+  id:'sol-v1',name:'Sol',axes:['X','Y','Z'],exampleName:'Paired Sol squares',examples,R,range:R*range,
   home,turn,move,pointAt,images,focus,mix:interpolate,chartAxes,
   reverse:pose=>turn(pose,Math.PI,0),
   observerPoint:pose=>[...pose.position],pointValid,samePoint,

@@ -23,19 +23,23 @@ export const euclidean = {
   id: 'euclidean-v1',
   name: 'Euclidean space',
   axes: ['X','Y','Z'],
-  examples: [
-    {position: [-1.5, 9.5, 2.25], color: 'mint'},
-    {position: [2.5, 15, 4.5], color: 'amber'},
-    {position: [9, 19.5, 2.25], color: 'lilac'},
-    {position: [9, 8.5, 3.5], color: 'rose'},
-    {position: [4, 5.5, 1.5], color: 'blue'},
+  exampleName:'Regular tetrahedron',
+  // Alternate vertices of the grid's 3-unit half cell. Taking a full
+  // 6-unit cell instead would identify all four corners under Repeat.
+  examples:[
+    {position:[3,9,0],color:'mint'},
+    {position:[6,9,3],color:'amber'},
+    {position:[6,12,0],color:'rose'},
+    {position:[3,12,3],color:'blue'}
   ],
   home(aspect = 1.6) {
-    const heading = .36;
+    // Look through the center of the half cell. Back up along the
+    // same ray when a narrow portrait view needs extra room.
+    const heading=Math.atan2(4.5,10.5),pitch=Math.atan2(-1.5,Math.hypot(4.5,10.5));
     const back = Math.max(0, 5.4/aspect - 5.3);
     return {
-      position: back === 0 ? [0,0,3] : [-back*Math.sin(heading), -back*Math.cos(heading), 3 + .24*back],
-      heading, pitch: -.133 - Math.min(.09,.012*back)
+      position: back === 0 ? [0,0,3] : [-back*Math.sin(heading), -back*Math.cos(heading), 3 - Math.tan(pitch)*back],
+      heading, pitch
     };
   },
   corner() {

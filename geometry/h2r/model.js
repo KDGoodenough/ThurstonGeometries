@@ -1,4 +1,5 @@
-import {add,scale,unit,clamp} from '../../core/vector.js';
+import {pentagon,ring} from '../patterns.js';
+import {add,scale,clamp} from '../../core/vector.js';
 
 // Unit hyperboloid (x²+y²-w² = -1) with physical curvature radius R.
 // The fourth coordinate is an independent height, in world units.
@@ -19,7 +20,7 @@ function coordinates([x,y,,z]) {
   return [R*asinh(x/hypot(1,y)),R*asinh(y),z];
 }
 function home() {
-  return {position:[0,0,1,4.7],heading:.1,pitch:-.23};
+  return focus({position:[0,0,1,1.1*side],heading:0,pitch:0},center.position);
 }
 function turn(pose,yaw,pitch) {
   return {...pose,heading:pose.heading+yaw,pitch:clamp(pose.pitch+pitch,-PI/2,PI/2)};
@@ -95,13 +96,19 @@ function interpolate(a,b,t) {
   const delta=log(a,b.position),angle=b.heading-travel(a,delta).heading;
   return turn(travel(a,scale(delta,t)),atan2(sin(angle),cos(angle))*t,(b.pitch-a.pitch)*t);
 }
+// Step through the side at angle 3π/5 to the middle of the adjacent
+// prism. In this transported frame the first corner lies at π/10.
+const side=R*pentagon.side;
+const center=move({position:[0,0,1,side/2],heading:-PI/10,pitch:0},
+  {forward:2*R*pentagon.inradius});
 const examples=[
-  ['mint',-.46,.04,8],['amber',-.21,.22,12],['lilac',.07,.08,17],
-  ['rose',.46,.17,10],['blue',.245,-.12,6.6]
-].map(([color,x,y,d])=>({position:pointAt(home(),unit([x,y,1]),d),color}));
+  ...ring(5,a=>({position:pointAt(center,[cos(a),0,sin(a)],.75*R*pentagon.radius),
+                 color:'mint'}),PI/10),
+  ...[-1,1].map(s=>({position:move(center,{lift:s*3*side/8}).position,color:'amber'}))
+];
 
 export const model={
-  id:'hyperbolic-plane-line-v1',name:'Hyperbolic plane × line',axes:['X','Y','Z'],examples,
+  id:'hyperbolic-plane-line-v1',name:'Hyperbolic plane × line',axes:['X','Y','Z'],exampleName:'Pentagonal bipyramid',examples,
   home,reverse:p=>turn(p,PI,-2*p.pitch),move,turn,focus,mix:interpolate,chartAxes,
   observerPoint:pose=>[...pose.position],pointValid,samePoint,coordinates,fromCoordinates,
   images,pointAt,R

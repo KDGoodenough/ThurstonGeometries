@@ -1,10 +1,11 @@
+import {projectedArc,paintArcs} from './arcs.js';
 import {clipSegment} from './clip.js';
 import {glow,randomStream} from './film.js';
 
 // Draw geometry-specific edges in local camera coordinates. Batch by
 // intensity to keep dense tilings responsive during a flight.
 export function wireframe(ctx,lens,tint) {
-  const edges=new Map(),vertices=new Map();
+  const edges=new Map(),vertices=new Map(),arcs=[];
   function node(v,alpha) {
     if(alpha<.095 || v[2]<.0001) return;
     const q=lens.project(v);
@@ -12,10 +13,24 @@ export function wireframe(ctx,lens,tint) {
     const key=Math.round(q.x*4)+','+Math.round(q.y*4);
     if((vertices.get(key)?.alpha ?? 0)<alpha) vertices.set(key,{...q,alpha});
   }
-  function edge(a,b,alpha,detail=false,ends=true) {
-    if(alpha<.012) return;
-    const clipped=clipSegment(lens,a,b,.0001);
+  // A cheap frustum test avoids allocating five-plane clip records for
+  // tens of thousands of segments outside (or wholly inside) the view.
+  const sx=lens.cx/lens.f,sy=lens.cy/lens.f;
+  function outside([x,y,z]) {
+    return (z<.0001 ? 1:0) | (x>sx*z ? 2:0) | (x< -sx*z ? 4:0) |
+      (y>sy*z ? 8:0) | (y< -sy*z ? 16:0);
+  }
+  function edge(a,b,alpha,detail=false,ends=true,shade=null) {
+    if(!shade && alpha<.012) return;
+    const left=outside(a),right=outside(b);
+    if(left & right) return;
+    const clipped=(left | right) ? clipSegment(lens,a,b,.0001) : [a,b];
     if(!clipped) return;
+    if(shade) {
+      arcs.push(projectedArc(lens,...clipped,shade,detail));
+      if(!detail && ends) for(const v of [a,b]) node(v,shade(Math.acos(Math.max(-1,Math.min(1,v[3]))),false));
+      return;
+    }
     const [p,q]=clipped.map(v=>lens.project(v));
     const key=(detail ? -1 : 1)*Math.max(1,Math.round(alpha*64));
     let path=edges.get(key);
@@ -27,17 +42,30 @@ export function wireframe(ctx,lens,tint) {
   function paint() {
     ctx.save();
     ctx.lineCap='round';
-    ctx.strokeStyle=tint;
-    for(const key of [...edges.keys()].sort((a,b)=>a-b)) {
-      const alpha=Math.abs(key)/64;
-      if(key>16) {
-        ctx.globalAlpha=alpha*.09;
-        ctx.lineWidth=7;
+    if(arcs.length) paintArcs(ctx,tint,arcs);
+    // Dense spaces already supply a distance fade. Paint narrow bands
+    // far to near. A dark border separates near edges from the ones behind
+    // them without cutting gaps between samples of the same curved edge.
+    const keys=[...edges.keys()].sort((a,b)=>a-b);
+    for(let i=0;i<keys.length;) {
+      const end=Math.ceil(Math.max(0,keys[i])/8)*8;
+      let j=i;
+      while(j<keys.length && keys[j]<=end) j++;
+      if(end>16) {
+        ctx.lineCap='butt';
+        ctx.strokeStyle='#080e23';
+        ctx.globalAlpha=.68*(end-12)/52;
+        ctx.lineWidth=3.5+end/20;
+        for(let k=i;k<j;k++) ctx.stroke(edges.get(keys[k]));
+      }
+      ctx.lineCap='round';
+      ctx.strokeStyle=tint;
+      for(;i<j;i++) {
+        const key=keys[i],alpha=Math.abs(key)/64;
+        ctx.globalAlpha=key<0 ? alpha : alpha*(.66+.34*alpha);
+        ctx.lineWidth=key<0 ? .9 : .85+1.95*alpha;
         ctx.stroke(edges.get(key));
       }
-      ctx.globalAlpha=alpha;
-      ctx.lineWidth=key<0 ? .9 : 1.05+1.6*alpha;
-      ctx.stroke(edges.get(key));
     }
     for(const {x,y,alpha} of vertices.values()) {
       const r=1.2+3.7*alpha;
@@ -51,7 +79,7 @@ export function wireframe(ctx,lens,tint) {
     }
     ctx.restore();
   }
-  return {edge,node,paint};
+  return {edge,node,paint,lens};
 }
 
 export function paintSpace(ctx,lens,tint,band=lens.cy) {

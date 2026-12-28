@@ -1,16 +1,15 @@
-import {horizon} from '../depth.js';
+import {pentagon} from '../patterns.js';
+import {deepHorizon} from '../depth.js';
+import {groupColumns,sampleColumns,viewTest,fadeCopy,detailOpacity} from './sampling.js';
 import {add,sub,scale} from '../../core/vector.js';
 import {nextLevel} from '../volume/boundaries.js';
 import {model,R,inner,unpack,axes} from './model.js';
 
-// Bisect a fifth of the central pentagon into two right triangles.
-// Their other angles are π/5 and π/4. The hyperbolic cosine laws give
-// the radii, half-side and the spacelike normals to all five mirrors.
-const A=Math.PI/5,B=Math.PI/4;
-const ch=Math.cos(B)/Math.sin(A),sh=Math.sqrt(ch*ch-1);
-const co=1/(Math.tan(A)*Math.tan(B)),so=Math.sqrt(co*co-1);
-export const radius=Math.acosh(co);
-export const side=2*R*Math.acosh(Math.cos(A)/Math.sin(B));
+const A=Math.PI/5;
+const ch=Math.cosh(pentagon.inradius),sh=Math.sinh(pentagon.inradius);
+export const radius=pentagon.radius;
+const co=Math.cosh(radius),so=Math.sinh(radius);
+export const side=R*pentagon.side;
 const ring=(r,w,phase)=>Array.from({length:5},(_,i)=>
   [r*Math.cos(2*i*A+phase),r*Math.sin(2*i*A+phase),w]);
 export const vertices=ring(so,co,0);
@@ -102,6 +101,15 @@ function seed(source) {
   return scale(q,1/Math.sqrt(-inner(q,q)));
 }
 
+const label=steps=>steps.reduce((bits,n)=>bits^(1<<mirrors.indexOf(n)),0);
+let groups;
+export function distantColumns(center,steps,full,reach) {
+  // At radius 9.5 this covers the whole marker horizon including both
+  // circumradii, and every wire post still visible through distance fog.
+  groups??=groupColumns(patch([0,0,1],9.5).map(cell=>({...cell,label:label(cell.steps)})));
+  return sampleColumns(groups,label(steps),full,reach,(cell,ch)=>-inner(center,cell.p)<=ch);
+}
+
 const range=2.35,extended=3.85,cache=new WeakMap();
 export const repeat={
   reach:range*R,
@@ -110,11 +118,45 @@ export const repeat={
     const delta=sub(p,q);
     return Math.abs(p[3]-q[3])<1e-7 && inner(delta,delta)<1e-13;
   },
-  range:depth=>R*horizon(depth,range,extended),
-  prepare(eye,depth=1) {
-    const reach=R*horizon(depth,range,extended);
+  range:depth=>R*deepHorizon(depth,range,extended),
+  detailOpacity,
+  prepare(eye,depth=1,view) {
+    const reach=R*deepHorizon(depth,range,extended);
     const limit=Math.cosh(reach/R),layers=Math.floor(reach/side+.5);
     const steps=[],center=fold(eye,steps);
+    if(depth>2) {
+      const columns=distantColumns(center,steps,extended,reach/R);
+      const visible=view && viewTest(view);
+      const [right,north]=view ? axes(view.pose).map(v=>act(v,steps)) : [];
+      const c=view && Math.cos(view.pose.pitch),s=view && Math.sin(view.pose.pitch);
+      return source=>{
+        const local=seed(source),result=[],seen=new Set();
+        const level=Math.round((eye[3]-source[3])/side);
+        for(const {cell,limit} of columns) {
+          const q=act(local,cell.steps);
+          const arc=Math.acosh(Math.max(1,-inner(center,q)));
+          if(arc>limit) continue;
+          const id=key(q);
+          const factor=visible && (arc ? R*arc/Math.sinh(arc) : R);
+          const u=visible && factor*inner(q,right),v=visible && factor*inner(q,north);
+          let world;
+          const dz=R*Math.sqrt(limit*limit-arc*arc);
+          for(let k=level-layers;k<=level+layers;k++) {
+            const z=source[3]+k*side,h=z-eye[3];
+            if(Math.abs(h)>dz || (visible && !visible(u,c*h-s*v,s*h+c*v))) continue;
+            const key3=id+','+k;
+            if(seen.has(key3)) continue;
+            seen.add(key3);
+            if(!world) {
+              const [x,y]=undo(q,steps);
+              world=[x,y,Math.hypot(1,x,y)];
+            }
+            result.push(fadeCopy([...world,z],Math.sqrt(arc*arc+(h/R)**2),limit,reach/R));
+          }
+        }
+        return result;
+      };
+    }
     return source=>{
       let orbit=cache.get(source);
       if(!orbit || (depth>1 && !orbit.extended)) {

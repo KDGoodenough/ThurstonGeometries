@@ -66,6 +66,13 @@ export function wave({model,repeat:rule},source,count) {
       weight+=w;
       centers.push({p,w,f});
     }
+    // Give the nearest emitters priority. Distributing the budget over
+    // thousands of remote cells would round most of them to zero rays.
+    if(depth>2 && centers.length>640) {
+      centers.sort((a,b)=>a.f-b.f);
+      centers.length=640;
+      weight=centers.reduce((sum,c)=>sum+c.w,0);
+    }
     for(const c of centers) {
       c.n=Math.min(count,Math.round(c.w*budget/weight));
       if(c.n) c.emit=space.at(c.p);

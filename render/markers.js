@@ -9,8 +9,9 @@ import {clamp} from '../core/vector.js';
 // to the antipodal copy. Paint only the shortest image in repeat mode.
 export function visibleMarkers(model,pose,lens,points,rule=null,depth=1) {
   const sources=[],copies=[];
-  const nearby=rule?.prepare(pose.position,depth);
+  const nearby=rule?.prepare(pose.position,depth,{pose,lens});
   const reach=rule && radiusFor(rule,depth);
+  const previousReach=rule && radiusFor(rule,2);
   function project(source,position,copy) {
     for(const {direction,distance,spread=distance,long=false} of model.images(pose,position)) {
       if(rule?.shortOnly && long) continue;
@@ -22,9 +23,13 @@ export function visibleMarkers(model,pose,lens,points,rule=null,depth=1) {
         continue;
       }
       const fraction=distance/reach;
-      const opacity=clamp((1-fraction)*3.1,0,1)*(.92-.28*fraction);
+      // Distant cells can outnumber foreground cells by orders of magnitude.
+      // Let distant dots shrink to pinpoints instead of blanketing the grid.
+      const far=Math.min(1,previousReach/distance);
+      const opacity=clamp((1-fraction)*3.1,0,1)*(.92-.28*fraction)*far**1.65*
+        (rule.detailOpacity?.(position) ?? 1);
       if(opacity<.02 || distance<1e-6) continue;
-      const radius=clamp(.105*lens.f/spread,2.4,11);
+      const radius=clamp(.105*lens.f/spread,2.4*far,11);
       copies.push({...p,point:{id:source.id,color:source.color,position,copy:true},
                    distance,radius,opacity,long});
     }

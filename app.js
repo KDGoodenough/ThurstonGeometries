@@ -1,7 +1,8 @@
+import {sphericalDivisions} from './geometry/volume/spherical-grid.js';
 import {geometries} from './geometry/index.js';
 import {readRoute,writeRoute,supportsSurface,SHOW_HOLONOMY} from './core/views.js';
 import {createLab} from './experiments/lab.js';
-import {radiusFor} from './geometry/depth.js';
+import {radiusFor,maximumDepth} from './geometry/depth.js';
 import {clamp} from './core/vector.js';
 import {Points,pointName} from './core/points.js';
 import {palette} from './render/palette.js';
@@ -23,14 +24,19 @@ const count=()=>alternate()?cells().alternateCount:cells().count;
 const comparisonPose=()=>volume ? (cells().edge ? cells().edge(alternate()) : cells().overview()) : model.corner();
 let {model,environment}=geometries[active];
 let cornerView=false, priorCamera=null;
-const sessions=new Map();
-const defaults={grid:true,details:true,guides:true,labels:true,position:true,fov:62,speed:4,viewDepth:1.2};
+const cameras=new Map();
+const defaults={grid:true,details:true,guides:true,labels:true,position:true,fov:62,speed:4,viewDepth:Number($('viewDepth').max)};
 const settings={...defaults};
+// Switching to a shorter-range geometry must not reduce the requested
+// depth when the user returns to a space with a longer range.
+let preferredDepth=defaults.viewDepth;
 const viewport=new Viewport(model,environment,$('world'),$('backdrop'),$('gizmo'),$('film'));
 const home=()=>model.home(innerWidth/innerHeight);
 let storage;
 try {storage=window.localStorage;} catch { /* Session-only mode. */ }
-let points=new Points(model,Object.keys(palette),storage);
+let pointStorage;
+try {pointStorage=window.sessionStorage;} catch { /* In-memory points only. */ }
+let points=new Points(model,Object.keys(palette),pointStorage);
 let pose=home(), motion, pointer, selected, color='mint';
 let atHome=true, placing=false, onGrid=false, distance=8, redraw=true;
 
@@ -179,13 +185,26 @@ function changeHistory(key) {
   toast(key==='undo'?'Undone':'Redone');
 }
 function updateDepth() {
+  const slider=$('viewDepth'),max=maximumDepth(active);
+  settings.viewDepth=Math.min(preferredDepth,max);
+  slider.max=max;
+  slider.value=settings.viewDepth;
   const reach=radiusFor(geometries[active].repeat,settings.viewDepth);
-  const value=Number.isFinite(reach) ? reach.toFixed(1)+' units' : 'All 8 cells';
+  const n=sphericalDivisions(settings.viewDepth);
+  const value=Number.isFinite(reach) ? reach.toFixed(1)+' units' : n===1 ? 'All 8 cells' : (8*n**3).toLocaleString('en-US')+' subcells';
   document.querySelector('output[for=viewDepth]').value=value;
-  $('viewDepth').setAttribute('aria-valuetext',value);
-  $('depthInfo').textContent=Number.isFinite(reach)
-    ? 'This is the range for copies. Cell edges fade separately. Greater depth can slow movement.'
-    : 'All eight cells fit within this space. Increase depth to brighten distant edges.';
+  slider.setAttribute('aria-valuetext',value);
+  let hint='Range for repeated dots. Lower depth for smoother movement.';
+  if(active==='spherical') {
+    hint=n===1 ? 'Spherical space is finite. Increase depth to subdivide its eight cubes.'
+      : 'Each spherical cube is divided into '+n+' × '+n+' × '+n+' smaller cells. Dots still repeat in the eight original cubes.';
+  } else if(active==='product') {
+    hint=n===1 ? 'Increase depth to divide each spherical prism into smaller cells.'
+      : 'Each nearby prism is divided into '+n+' × '+n+' × '+n+' smaller cells. Dots still repeat in the original prisms.';
+  } else if(active==='hyperbolic' || active==='h2r') {
+    hint='Range for repeated dots. Distant cells may be sampled more sparsely. Lower depth for smoother movement.';
+  }
+  $('depthInfo').textContent=hint;
 }
 function syncRepeat() {
   const {repeat}=geometries[active];
@@ -196,7 +215,7 @@ function syncRepeat() {
   $('repeat').setAttribute('aria-pressed',!!viewport.repeat);
   $('repeatSwitch').checked=!!viewport.repeat;
   $('repeatHint').textContent=viewport.repeat
-    ? 'Select a dot to highlight its copies. The list shows originals only.'
+    ? 'Click or tap a dot to highlight its copies. The list shows originals only.'
     : 'Show a copy of each point in every cell of the 3D tiling.';
   $('repeatMethod').textContent=repeat.explanation;
   viewport.invalidate();
@@ -226,11 +245,11 @@ function toggleRepeat() {
 function switchSpace(next) {
   if(next!==active) {
     const saved=priorCamera ?? {pose,atHome};
-    sessions.set(active,{points,...saved});
+    cameras.set(active,saved);
     active=next;
     ({model,environment}=geometries[next]);
-    const old=sessions.get(next);
-    points=old?.points || new Points(model,Object.keys(palette),storage);
+    const old=cameras.get(next);
+    points=points.switchTo(model);
     const normal={pose:(!old || old.atHome) ? home() : old.pose,atHome:old?.atHome ?? true};
     priorCamera=cornerView ? normal : null;
     pose=cornerView ? comparisonPose() : normal.pose;
@@ -262,6 +281,7 @@ function switchSpace(next) {
   $('gridName').textContent=volume ? info.cells.name+' · '+info.cells.short : info.surface+' · '+info.angle+'° corners';
   $('gridExplanation').textContent=volume ? info.cells.description : info.description;
   $('movementHelp').textContent=info.movement;
+  $('pattern').textContent=model.exampleName;
   $('guideKey').textContent=legacy?'Switch guide':'Show or hide cell edges';
   $('chartHelp').textContent=info.coordinates;
   $('onGrid').hidden=volume ? !info.cells.hit : !model.gridHit;
@@ -372,7 +392,8 @@ window.addEventListener('hashchange',()=>{
 });
 bindColors(color,c=>{color=c;redraw=true;});
 const syncSettings=bindSettings(settings,defaults,key=>{
-  if(key==='fov') resize();
+  if(key==='viewDepth' || key==='defaults') preferredDepth=settings.viewDepth;
+  if(key==='fov' || key==='defaults') resize();
   updateDepth();
   if(!settings.grid && onGrid) toggleGrid();
   if(!settings.grid && cornerView) updateCorner(false);
@@ -409,7 +430,7 @@ const actions={
     const sensitivity=1/Math.max(240,viewport.lens.f);
     this.rotate(dx*sensitivity,-dy*sensitivity);
   },
-  hover(pos){pointer=pos;redraw=true;},
+  hover(pos){pointer=pos;if(placing) redraw=true;},
   dismiss(){
     const open=Boolean(document.querySelector('.panel:not([hidden])'));
     if(open) panel(null);
@@ -454,13 +475,12 @@ function draw() {
   // Refresh the hit map before resolving a stationary pointer. This matters
   // when a marker was just added, a camera moved, or a point was undone.
   viewport.updateMarkers(pose,points.items,settings.viewDepth);
-  const picked=pointer && viewport.pick(pointer.x,pointer.y,7,!placing && !lab.active);
+  const picked=placing && pointer && viewport.pick(pointer.x,pointer.y,7,false);
   $('crosshair').hidden=Boolean(viewport.pick(viewport.lens.cx,viewport.lens.cy,0));
-  $('world').classList.toggle('hit',Boolean(picked));
-  const hover=$('inspector').hidden?picked:selected;
+  const selection=$('inspector').hidden ? null : selected;
   const candidate=placing && pointer && !picked && endpoint(pointer.x,pointer.y);
   const position=candidate && model.pointValid(candidate) ? candidate : null;
-  viewport.draw(pose,points.items,settings,hover,position?{position,color}:null,cornerView ? (volume ? (count() ? 360/count() : 0) : geometries[active].angle) : 0,alternate(),lab);
+  viewport.draw(pose,points.items,settings,selection,position?{position,color}:null,cornerView ? (volume ? (count() ? 360/count() : 0) : geometries[active].angle) : 0,alternate(),lab);
   redraw=false;
 }
 

@@ -1,34 +1,19 @@
-import {horizon} from '../depth.js';
+import {boost,shift,sphereFrame} from '../curved/frame.js';
+import {gridWeights,subdivisionLines,subdivisionNodes} from './spherical-grid.js';
+import {horizon,deepHorizon} from '../depth.js';
 import {hyperbolic,spherical} from '../curved/model.js';
 import {sphericalExit} from './boundaries.js';
 
-// At an edge of the regular hyperbolic cube the outward unit normals
-// have Lorentz product -cos(2π/5). Choose six symmetric face mirrors.
-const s=Math.sqrt(Math.cos(2*Math.PI/5)), c=Math.sqrt(1+s*s);
-const ratio=s/c;
+import {normals,reflect,ratio,stacks,stackEdges} from './hyperbolic-stacks.js';
+export {normals,reflect};
 const axes=[0,1,2], signs=[-1,1];
-export const normals=axes.flatMap(axis=>signs.map(sign=>{
-  const n=[0,0,0,s];
-  n[axis]=sign*c;
-  return n;
-}));
 const inner=hyperbolic.inner;
 const linear=(p,a,q,b)=>p.map((x,i)=>x*a+b*q[i]);
-export function reflect(p,n) {
-  const d=2*inner(p,n);
-  return [p[0]-d*n[0],p[1]-d*n[1],p[2]-d*n[2],p[3]-d*n[3]];
-}
 const normalizeH=p=>p.map(x=>x/Math.sqrt(-inner(p,p)));
 const normalizeS=p=>p.map(x=>x/Math.hypot(...p));
 const along=(frame,v)=>frame[0].map((x,i)=>v[0]*x+v[1]*frame[1][i]+v[2]*frame[2][i]);
 
-// A fixed isometry places the home camera away from a face. It acts on
-// the tiling only and is inverted for the preset observer.
-export const shift=.38;
-export function boost(p,t) {
-  const [x,y,z,w]=p,a=Math.cosh(t),b=Math.sinh(t);
-  return [x,y,a*z+b*w,a*w+b*z];
-}
+export {boost,shift,sphereFrame};
 function raise(pose,t) {
   return {position:boost(pose.position,t),frame:pose.frame.map(v=>boost(v,t))};
 }
@@ -56,20 +41,6 @@ function hyperbolicHit(pose,ray) {
   }
   return best<1 ? hyperbolic.pointAt(pose,ray,hyperbolic.R*Math.atanh(best)) : null;
 }
-// A fixed rotation of the honeycomb frames a complete cell face at the
-// home heading. Always transform the eye and all three camera axes together.
-function rotate(p,t,i,j) {
-  const c=Math.cos(t),s=Math.sin(t),q=p.slice();
-  q[i]=c*p[i]-s*p[j];
-  q[j]=s*p[i]+c*p[j];
-  return q;
-}
-export function sphereFrame(pose,toWorld=false) {
-  const map=toWorld
-    ? p=>rotate(rotate(p,.62,1,2),-.32,0,1)
-    : p=>rotate(rotate(p,.32,0,1),-.62,1,2);
-  return {position:map(pose.position),frame:pose.frame.map(map)};
-}
 function sphericalHit(pose,ray) {
   const local=sphereFrame(pose);
   const t=sphericalExit(local.position,along(local.frame,ray));
@@ -96,8 +67,7 @@ function patch(seed,cutoff) {
   return out;
 }
 
-// Keep the default mesh small. The larger one is built only once,
-// when the user requests more distant edges.
+// Cache the near and extended meshes independently across camera moves.
 const meshes=[];
 export function hyperbolicMesh(extended=false) {
   const index=Number(extended);
@@ -124,7 +94,7 @@ export function hyperbolicMesh(extended=false) {
   }
   // A folded eye can be 1.227R from the seed cell center. Render a
   // surrounding patch large enough for that offset at either horizon.
-  const mesh={edges:patch(edges,extended ? 5.05 : 4.25),faces:meshes[0]?.faces ?? patch(faces,3.45)};
+  const mesh={seed:edges,edges:patch(edges,extended ? 5.05 : 4.25),faces:meshes[0]?.faces ?? patch(faces,3.45)};
   meshes[index]=mesh;
   return mesh;
 }
@@ -151,32 +121,83 @@ export function sphericalMesh() {
   return {edges,faces,vertices};
 }
 const sphereMesh=sphericalMesh();
+const volumeLines=subdivisionLines(8),volumeNodes=subdivisionNodes(4);
 
 export const sphericalCells={
   tint:'#c9aeff',name:'Spherical cubes',count:3,plural:'cubes',short:'3 cubes per edge',
-  description:'Eight curved cubes fill S³. They come from projecting the boundary of a four-dimensional cube onto S³. Three cubes meet at each edge.',
+  description:'Eight curved cubes fill S³. They come from projecting the boundary of a four-dimensional cube onto S³. Three cubes meet at each original edge. At greater depth you see smaller cells inside the eight cubes. On face uses the original walls.',
   hit:sphericalHit,
   edge:()=>sphereFrame(spherical.corner(0),true),
   draw(observer,wire,details,depth=1) {
     const pose=sphereFrame(observer);
-    // The antipodal edges have identical projected images via the long
-    // path. Render each direction once, weighted by its nearer branch.
+    // Keep near/far contrast even at maximum view depth. The angle to a
+    // point ranges from 0 to π, but its camera-vector length is sin(angle)
+    // and shrinks again beyond the equator.
+    const haze=.72+.56/depth;
+    const {2:halves,4:quarters,8:eighths}=gridWeights(depth);
+    const shade=(angle,detail)=>detail
+      ? (.34-.23*halves)*Math.exp(-.94*angle*angle*haze)
+      : .14+.84*Math.exp(-.51*angle*angle*haze);
+    const vector=p=>[...spherical.camera(pose,p),spherical.inner(pose.position,p)];
+    // Beyond the original horizon the depth slider reveals three nested
+    // levels of actual interior lines, independently of face decoration.
+    if(halves>0) {
+      const shades={
+        2:d=>halves*(.11+.69*Math.exp(-.45*d*d*haze)),
+        4:d=>quarters*(.075+.54*Math.exp(-.5*d*d*haze)),
+        8:d=>eighths*(.035+.31*Math.exp(-.56*d*d*haze))
+      };
+      const angle=p=>Math.acos(Math.max(-1,Math.min(1,spherical.inner(pose.position,p))));
+      for(const {a,b,mid,level} of volumeLines) {
+        if((level===4 && !quarters) || (level===8 && !eighths)) continue;
+        const lineShade=shades[level];
+        wire.edge(vector(a),vector(b),lineShade(angle(mid)),false,false,lineShade);
+      }
+      for(const {p,level} of volumeNodes) {
+        const alpha=shades[level](angle(p))*.82;
+        if(alpha>.095) wire.node(vector(p),alpha);
+      }
+    }
     for(const detail of [true,false]) {
       if(detail && !details) continue;
       for(const {points,mid} of detail ? sphereMesh.faces : sphereMesh.edges) {
-        const d=Math.acos(Math.max(-1,Math.min(1,spherical.inner(pose.position,mid))))/depth;
-        const alpha=detail ? .33*Math.exp(-.34*d*d) : .97*Math.exp(-.29*d*d);
+        const angle=Math.acos(Math.max(-1,Math.min(1,spherical.inner(pose.position,mid))));
         for(let i=0;i<points.length;i+=2) {
-          wire.edge(spherical.camera(pose,points[i]),spherical.camera(pose,points[i+1]),alpha,detail);
+          wire.edge(vector(points[i]),vector(points[i+1]),shade(angle,detail),detail,!detail,shade);
         }
       }
     }
   }
 };
 
+// In the last part of the near mesh's fade, continue selected rows of
+// cubes toward their vanishing points. Never expand an entire distant shell.
+const fullEdgeRange=3.8;
+function drawStacks(pose,wire,mesh,reach) {
+  const edges=mesh.stacks??=stackEdges(mesh.seed,2*fullEdgeRange);
+  const start=fullEdgeRange-.45,near=Math.cosh(start),far=Math.cosh(reach);
+  const blend=Math.min(1,(reach-fullEdgeRange)/.5);
+  for(const {frame,local,axis,weight} of stacks(pose.position)) {
+    // Transform the eye's axes to the stack frame once for all its edges.
+    const [right,up,forward]=pose.frame.map(v=>[
+      inner(frame[0],v),inner(frame[1],v),inner(frame[2],v),-inner(frame[3],v)
+    ]);
+    for(const {a,b,mid} of edges[axis]) {
+      const ch=-inner(local,mid);
+      if(ch<=near || ch>=far) continue;
+      const za=inner(forward,a),zb=inner(forward,b);
+      if(za<=0 && zb<=0) continue;
+      const d=Math.acosh(ch);
+      const alpha=.24*weight*Math.min(blend,(d-start)/.45,(reach-d)/.6,fullEdgeRange/d);
+      if(alpha<.012) continue;
+      wire.edge([inner(right,a),inner(up,a),za],[inner(right,b),inner(up,b),zb],alpha,false,false);
+    }
+  }
+}
+
 export const hyperbolicCells={
   tint:'#7be7ef',name:'Hyperbolic cubes',count:5,plural:'cubes',short:'5 cubes per edge',
-  description:'Five cubes meet at each edge. Each face is a hyperbolic square. The viewer fades distant edges to keep the nearest cells readable.',
+  description:'Five cubes meet at each edge. Each face is a hyperbolic square. Beyond 33.5 units the dots follow selected rows of cubes because the number of cells grows so quickly.',
   hit:hyperbolicHit,
   edge:()=>raise(hyperbolic.corner(0),shift),
   draw(observer,wire,details,depth=1) {
@@ -184,7 +205,7 @@ export const hyperbolicCells={
     const mesh=hyperbolicMesh(depth>1);
     for(const detail of [true,false]) {
       if(detail && !details) continue;
-      const limit=detail ? Math.min(1,depth)*2.18 : horizon(depth,3,3.8);
+      const limit=detail ? Math.min(1,depth)*2.18 : horizon(depth,3,fullEdgeRange);
       const bound=Math.cosh(limit);
       for(const {mid,points} of detail ? mesh.faces : mesh.edges) {
         const ch=-inner(pose.position,mid);
@@ -196,5 +217,6 @@ export const hyperbolicCells={
         }
       }
     }
+    if(depth>2) drawStacks(pose,wire,mesh,deepHorizon(depth,3,fullEdgeRange));
   }
 };

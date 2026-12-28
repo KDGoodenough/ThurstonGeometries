@@ -1,3 +1,5 @@
+import {boost,cubeRadius,shift,sphereFrame} from './frame.js';
+import {ring} from '../patterns.js';
 import { dot, norm, scale, unit, sub, clamp } from '../../core/vector.js';
 
 // Unit ambient quadric. The first three entries are spatial and the last
@@ -82,11 +84,11 @@ function makeModel(k) {
     const around=rotateFrame(pose,[0,1,0],yaw);
     return rotateFrame(around,[1,0,0],-pitch);
   }
-  function home(aspect=1.6) {
-    const narrow=clamp((1.1-aspect)*.5,0,.32);
-    const {position,basis}=chart([0,-narrow*(sphere ? 2.8 : 2),sphere ? 4.7 : 5.3]);
-    const start={position,frame:[basis[0],basis[2],basis[1]]};
-    return turn(start,sphere ? .32 : .28,sphere ? -.19 : -.68);
+  function home() {
+    // Look at the same cell for every aspect ratio. An oblique view of
+    // the octahedron keeps all three pairs of opposites separate.
+    const {position,basis}=chart(sphere ? [10,-10,2] : [0,0,5.3]);
+    return focus({position,frame:[basis[0],basis[2],basis[1]]},center.position);
   }
 
   function corner(height=sphere ? 11 : 15.3) {
@@ -191,13 +193,26 @@ function makeModel(k) {
   function chartAxes(pose) {
     return chart(coordinates(pose.position)).basis.map(v=>camera(pose,v));
   }
-  const sample=home();
-  const examples=[
-    ['mint',-.46,.04,7], ['amber',-.19,.22,11], ['lilac',.066,.093,16],
-    ['rose',.423,.17,9], ['blue',.25,-.12,6.6],
-  ].map(([color,x,y,d])=>({position:pointAt(sample,unit([x,y,1]),d),color}));
+  // The +W cube of the spherical grid has tangent axes X, Y and Z.
+  // Its octahedron meets the six half-grid points along those axes.
+  // In H³ the next cube is two inradii along Y. Place the pentagon in
+  // its XZ midplane with one vertex up and its opposite side along X.
+  const t=2*cubeRadius;
+  const center=sphere
+    ? sphereFrame({position:[0,0,0,1],frame:[[1,0,0,0],[0,1,0,0],[0,0,1,0]]},true)
+    : {position:boost([0,S(t),0,C(t)],shift),
+       frame:[[1,0,0,0],[0,0,1,0],[0,C(t),0,S(t)]].map(v=>boost(v,shift))};
+  const exampleName=sphere ? 'Spherical octahedron' : 'Hyperbolic pentagon';
+  const examples=sphere
+    ? [-1,1].flatMap(sign=>[0,1,2].map(i=>{
+        const axis=[0,0,0];
+        axis[i]=sign;
+        return {position:pointAt(center,axis,R*Math.atan(.5)),color:['mint','amber','rose'][i]};
+      }))
+    : ring(5,(a,i)=>({position:pointAt(center,[Math.cos(a),Math.sin(a),0],.8*R*cubeRadius),
+                       color:['mint','blue','lilac','rose','amber'][i]}),PI/2);
   return {
-    id:(sphere?'spherical':'hyperbolic')+'-v1', name, k, R, axes:['X','Y','Z'], examples,
+    id:(sphere?'spherical':'hyperbolic')+'-v1', name, k, R, axes:['X','Y','Z'], exampleName, examples,
     observerPoint:pose=>[...pose.position], home, corner, reverse, samePoint, pointValid,
     coordinates, fromCoordinates, turn, move, focus, mix, pointAt, images,
     gridHit, foot, chartAxes, inner, camera,

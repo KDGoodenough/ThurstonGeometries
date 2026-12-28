@@ -1,4 +1,5 @@
 import {spherical} from '../curved/model.js';
+import {frame} from '../euclidean/model.js';
 import {side} from '../volume/flat.js';
 import {sphereFrame} from '../volume/quadric.js';
 import {SIDE,product} from '../product/model.js';
@@ -12,8 +13,10 @@ export const flatRepeat={
   explanation:'Each cube uses the same axes. A copy moves by a whole number of 6-unit steps along each axis.',
   reach:flatReach,
   isSource:(p,q)=>p.every((v,i)=>v===q[i]),
-  prepare(eye,depth=1) {
+  prepare(eye,depth=1,view) {
     const reach=flatReach*depth,n=Math.floor(reach/side+.5);
+    const basis=view && frame(view.pose);
+    const sx=view && (view.lens.cx+20)/view.lens.f,sy=view && (view.lens.cy+20)/view.lens.f;
     return p=>{
       const center=p.map((v,i)=>Math.round((eye[i]-v)/side));
       const result=[];
@@ -26,7 +29,12 @@ export const flatRepeat={
           if(xy2>reach**2) continue;
           for(let k=-n;k<=n;k++) {
             const z=p[2]+(center[2]+k)*side;
-            if(xy2+(z-eye[2])**2<=reach**2) result.push([x,y,z]);
+            if(xy2+(z-eye[2])**2>reach**2) continue;
+            if(basis) {
+              const [u,v,w]=basis.local([x-eye[0],y-eye[1],z-eye[2]]);
+              if(w<=0 || Math.abs(u)>sx*w || Math.abs(v)>sy*w) continue;
+            }
+            result.push([x,y,z]);
           }
         }
       }

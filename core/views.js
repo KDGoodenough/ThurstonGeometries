@@ -6,7 +6,7 @@ export const supportsSurface=entry=>SHOW_SURFACES && Boolean(entry.surface && en
 
 export function readRoute(hash,registry) {
   const [id,layer,flag]=hash.replace(/^#/,'').split('/');
-  const active=Object.hasOwn(registry,id) ? id : 'euclidean';
+  const active=Object.hasOwn(registry,id) ? id : 'hyperbolic';
   return {active,volume:layer!=='surface' || !supportsSurface(registry[active]),repeating:flag!=='single'};
 }
 export function writeRoute(active,volume,repeating) {

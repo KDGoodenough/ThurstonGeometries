@@ -1,4 +1,5 @@
-import {clamp,norm,scale,unit} from '../../core/vector.js';
+import {twoRings} from '../patterns.js';
+import {clamp,norm,scale} from '../../core/vector.js';
 import {frame} from '../euclidean/model.js';
 
 // Heisenberg coordinates. Multiplication by [a,b,c] on the left sends
@@ -62,7 +63,7 @@ export function logFrom([x,y,z],[a,b,c]) {
   return logarithm(a-x,b-y,c-z-(x+a)*(b-y)/(2*S));
 }
 
-const home=()=>({position:[-.8,2.4,4.6],heading:.39,pitch:-.19});
+const home=()=>focus({position:[3.5,5.5,7.5],heading:0,pitch:0},center);
 // Looking down half a cell rotates the apparent tangent directions
 // by 1/4 radian. Compensate so they align with the angle overlay.
 const corner=()=>({position:[S/2,0,S/2],heading:PI/4-.25,pitch:-PI/2});
@@ -105,13 +106,17 @@ function mix(a,b,t) {
   return {position,heading:a.heading+wrap(b.heading-a.heading)*t,pitch:a.pitch+t*(b.pitch-a.pitch)};
 }
 
-const examples=[
-  ['mint',-.47,.04,7],['amber',-.2,.22,10],['lilac',.07,.08,13],
-  ['rose',.46,.17,9],['blue',.245,-.12,6]
-].map(([color,x,y,d])=>({position:pointAt(home(),unit([x,y,1]),d),color}));
+// In the next cell, align the bottom ring with the axes and the top
+// ring with the diagonals. In Nil rotations preserve z - xy/(2S) in
+// coordinates relative to the center, so restore that shear here.
+const center=[0,1.5*S,S/2];
+const examples=twoRings(4,(a,level)=>{
+  const radius=S*Math.SQRT2/4,x=radius*cos(a),y=radius*sin(a);
+  return [x,center[1]+y,center[2]+level*S/4+x*y/(2*S)];
+},PI/8,PI/4);
 
 export const model={
-  id:'nil-v1',name:'Nil',axes:['X','Y','Z'],examples,
+  id:'nil-v1',name:'Nil',axes:['X','Y','Z'],exampleName:'Twisted squares',examples,
   home,corner,move,turn,focus,mix,images,pointAt,
   reverse:pose=>turn(pose,PI,-2*pose.pitch),
   pointValid:valid,coordinates:p=>[...p],fromCoordinates:p=>valid(p)?[...p]:null,

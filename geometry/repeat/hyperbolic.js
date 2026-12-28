@@ -1,26 +1,8 @@
-import {horizon} from '../depth.js';
+import {deepHorizon} from '../depth.js';
 import {hyperbolic as H} from '../curved/model.js';
-import {normals,reflect,boost,shift} from '../volume/quadric.js';
-
-// Faces are signed axes ±1, ±2, ±3. Each neighbor map is a cube symmetry
-// followed by reflection through the indicated face. The two reversals
-// preserve handedness together. These pairings close all five-step edge
-// cycles, including the orientation of the returning cube (see tests).
-const axes=[1,-1,2,-2,3,-3];
-const normal=t=>normals[2*(Math.abs(t)-1)+Number(t>0)];
-// Images of the three positive coordinate axes under the inverse symmetry.
-const labels={
-  1:[-2,1,-3], '-1':[3,2,1],
-  2:[1,3,2],   '-2':[2,-1,-3],
-  3:[1,3,2],   '-3':[3,2,1]
-};
-export const relabel=(t,u)=>Math.sign(u)*labels[t][Math.abs(u)-1];
-const signed=(p,i)=>i>0 ? p[i-1] : -p[-i-1];
-
-export function neighbor(p,t) {
-  const [a,b,c]=labels[t];
-  return reflect([signed(p,a),signed(p,b),signed(p,c),p[3]],normal(t));
-}
+import {boost,shift} from '../curved/frame.js';
+import {faces as axes,normal,neighbor,relabel,stacks,stackCopies,combine} from '../volume/hyperbolic-stacks.js';
+export {neighbor,relabel};
 export function unstep(p,t) {
   return neighbor(p,relabel(t,t));
 }
@@ -48,7 +30,20 @@ function unfold(q,steps) {
   return boost(q,shift);
 }
 
+// Keep the lens in the same folded frame as the samples. We can reject
+// off-screen point copies before undoing a long series of face crossings.
+function viewTest({pose,lens},steps) {
+  const [right,up,forward]=pose.frame.map(v=>steps.reduce(unstep,boost(v,-shift)));
+  const x=(lens.cx+20)/lens.f,y=(lens.cy+20)/lens.f;
+  return p=>{
+    const z=H.inner(forward,p);
+    return z>0 && Math.abs(H.inner(right,p))<=x*z && Math.abs(H.inner(up,p))<=y*z;
+  };
+}
+
 const range=2.45,extended=3.35;
+const overlap=Math.cosh(extended-.25);
+const weights=new WeakMap();
 // In curvature-radius units the cube's circumradius is < 1.23. A ball
 // covering every possible folded observer is reusable across the whole trip.
 const patches=new WeakMap();
@@ -83,11 +78,16 @@ export const hyperbolicRepeat={
     const x=p[0]-q[0],y=p[1]-q[1],z=p[2]-q[2],w=p[3]-q[3];
     return x*x+y*y+z*z-w*w<4e-12;
   },
-  range:depth=>H.R*horizon(depth,range,extended),
-  prepare(eye,depth=1) {
-    const limit=Math.cosh(horizon(depth,range,extended));
+  range:depth=>H.R*deepHorizon(depth,range,extended),
+  detailOpacity:position=>weights.get(position) ?? 1,
+  prepare(eye,depth=1,view) {
+    const reach=deepHorizon(depth,range,extended);
+    const limit=Math.cosh(Math.min(reach,extended)),farLimit=Math.cosh(reach);
     const steps=[];
     const center=foldPoint(eye,steps);
+    const visible=view && viewTest(view,steps);
+    const lines=depth>2 ? stacks(center) : null;
+    const blend=Math.min(1,(reach-extended)/.3);
     return source=>{
       let patch=patches.get(source);
       if(!patch || (depth>1 && !patch.extended)) {
@@ -95,8 +95,38 @@ export const hyperbolicRepeat={
         patches.set(source,patch);
       }
       const result=[];
+      // As the horizon expands, crossfade the outermost shell of the
+      // dense patch into the sparse stacks. Match shared images in folded
+      // coordinates to avoid duplicate dots on overlaps or cell walls.
+      const seen=lines && new Map();
+      function add(q,weight) {
+        const key=Math.round(q[0]*1e5)+','+Math.round(q[1]*1e5)+','+Math.round(q[2]*1e5);
+        const prior=seen.get(key);
+        if(prior) {
+          if(weight>(weights.get(prior) ?? 1)) weights.set(prior,weight);
+          return;
+        }
+        const p=unfold(q,steps);
+        seen.set(key,p);
+        if(weight<1) weights.set(p,weight);
+        result.push(p);
+      }
       for(const q of patch.points) {
-        if(-H.inner(center,q)<=limit) result.push(unfold(q,steps));
+        const d=-H.inner(center,q);
+        if(d>limit || (visible && !visible(q))) continue;
+        if(lines && d>overlap) add(q,1-blend*(d-overlap)/(limit-overlap));
+        else result.push(unfold(q,steps));
+      }
+      if(lines) {
+        patch.stack??=stackCopies(patch.points[0],2*extended);
+        for(const {frame,local,axis,weight} of lines) {
+          for(const p of patch.stack[axis]) {
+            const d=-H.inner(local,p);
+            if(d<=overlap || d>farLimit) continue;
+            const q=combine(frame,p);
+            if(!visible || visible(q)) add(q,weight);
+          }
+        }
       }
       return result;
     };

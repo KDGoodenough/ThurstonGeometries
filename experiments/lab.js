@@ -15,28 +15,27 @@ const advanceOnPick=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function createLab({focus,toggleRepeat,redraw}) {
   const clock=new Playback();
-  const states=new Map();
+  let choices;
   let mode=null,entry,items,loop,trace,waves,warning='',repeat=true;
   let index=0,particles=512,trailLength=0;
   const holonomy=()=>mode==='holonomy';
   const need=()=>holonomy()?3:1;
-  const state=()=>states.get(entry);
-  const picks=()=>state()[mode];
+  const picks=()=>choices[mode];
   const ready=()=>Boolean(loop || waves);
   const current=()=>loop?.sample(clock.progress).position ?? picks()[0]?.position;
   function store(chosen) {
-    state()[mode]=chosen;
+    choices[mode]=chosen;
   }
   function changeSpace(next,points) {
     const changed=entry!==next;
     entry=next;items=points;
-    if(!states.has(entry)) states.set(entry,{holonomy:[],wavefront:[]});
+    if(changed) choices={holonomy:[],wavefront:[]};
     let reset=changed;
     for(const key of ['holonomy','wavefront']) {
-      const was=state()[key];
+      const was=choices[key];
       const now=was.filter(p=>points.includes(p));
       if(now.length!==was.length && key===mode) reset=true;
-      state()[key]=now;
+      choices[key]=now;
     }
     if(!mode) return;
     if(reset) rebuild(false);
