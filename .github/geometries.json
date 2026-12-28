@@ -1,5 +1,5 @@
 {
-  "version": 15,
+  "version": 16,
   "files": {
     "app.js": "79a1c80b2009f811bb5f85402dbdd49d7b2df684",
     "core/drag.js": "697173ef4dca058ee1d649cab67d86fb8eef1513",
@@ -69,7 +69,7 @@
     "render/palette.js": "339ba73ffe0cfaa0092072dc24fc567fb6f61585",
     "render/viewport.js": "f00c2757419bd4544ef84078ac5fe5b517282a72",
     "render/wire.js": "960626f85de41c582c34073b2141f985baf16055",
-    "style.css": "d9eebd5c5c8094cf20cdd57bd46b25a6aaeb7ad5",
+    "style.css": "a64271c5f8c8f38d1a1068b113f9c120d0f668d8",
     "ui/controls.js": "e82c2374a1195c15146b964681222fdb81a2fd9f",
     "ui/globe.svg": "97cfc1b4fd0df39cdfc1d4f3409e6d88ba463227",
     "ui/icons.js": "7a7f58adc60641d6f3193742330c44f6a71669ef",
