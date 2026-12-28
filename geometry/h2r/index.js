@@ -170,6 +170,6 @@ export const h2r={
     edge,hit,draw
   },
   description:'Horizontal paths spread apart in the hyperbolic plane. Vertical lines stay the same distance apart at every height.',
-  movement:'For numerical accuracy, horizontal flight stops 100 units from the origin.',
-  coordinates:'Move X along the base line, then Y perpendicularly within the plane. Z is independent height. The horizontal range is 100 units from the origin.'
+  movement:'You can cross as many pentagons as you like. The layers stay aligned at every height.',
+  coordinates:'Move X along the base line, then Y perpendicularly within the plane. Z is independent height. Enter a point within 100 horizontal units of the local origin.'
 };

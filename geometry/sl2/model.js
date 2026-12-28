@@ -80,11 +80,27 @@ function longTurn(x,y,t,D,a) {
   const c=Math.cos(u),b=Math.sin(u),factor=2*R*(PI-s)*ratio*D/a;
   return [factor*(c*x-b*y),factor*(c*y+b*x),R*(t/2+u)];
 }
-export function logOrigin([x,y,t]) {
+// At very large distances the disk point rounds onto the unit circle.
+// The chart transition can still supply log(D). Set v = tan(delta) and
+// use acosh(C) = log(2C) up to O(C^-2) to avoid ever forming D itself.
+function distantRay(x,y,t,logD) {
+  const h=logD+Math.LN2;
+  let v=t/(4*h-2);
+  for(let i=0;i<12;i++) {
+    const a=2*(h-Math.log(Math.hypot(1,v)));
+    const residual=a*v-Math.atan(v)-t/2;
+    if(Math.abs(residual)<1e-12) break;
+    v-=residual/(a-2+1/(1+v*v));
+  }
+  const factor=2*R*(h-Math.log(Math.hypot(1,v)));
+  return [factor*(x-v*y),factor*(y+v*x),R*(t/2+Math.atan(v))];
+}
+export function logOrigin([x,y,t],logD) {
   const r2=x*x+y*y;
   if(r2<1e-24) return [0,0,t*R];
-  const D=1/Math.sqrt(Math.max(Number.EPSILON,1-r2)),a2=r2*D*D;
-  const half=Math.abs(t)/2;
+  if(logD>60) return distantRay(x,y,t,logD);
+  const D=logD===undefined ? 1/Math.sqrt(Math.max(Number.EPSILON,1-r2)) : Math.exp(logD);
+  const a2=r2*D*D,half=Math.abs(t)/2;
   if(half>PI*(D-.5)) return longTurn(x,y,t,D,Math.sqrt(a2));
   let lo=0,hi=PI/2;
   let u=Math.min(half/(2*D*f(D)-1),hi*.94);

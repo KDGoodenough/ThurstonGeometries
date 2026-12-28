@@ -1,3 +1,4 @@
+import {locate,markerImages} from '../core/atlas.js';
 import {palette} from './palette.js';
 import {pointName} from '../core/points.js';
 import {radiusFor} from '../geometry/depth.js';
@@ -14,7 +15,8 @@ export function visibleMarkers(model,pose,lens,points,rule=null,depth=1) {
   const previousReach=rule && radiusFor(rule,2);
   const fadeWidth=rule && Math.min(reach/3.1,rule.fadeWidth?.(depth) ?? Infinity);
   function project(source,position,copy) {
-    for(const {direction,distance,spread=distance,long=false} of model.images(pose,position)) {
+    const images=copy ? model.images(pose,position) : markerImages(model,pose,source,position);
+    for(const {direction,distance,spread=distance,long=false} of images) {
       if(rule?.shortOnly && long) continue;
       const p=lens.project(direction);
       if(!p || !lens.contains(p,copy ? 20 : 80)) continue;
@@ -32,15 +34,16 @@ export function visibleMarkers(model,pose,lens,points,rule=null,depth=1) {
         (rule.detailOpacity?.(position) ?? 1);
       if(opacity<.02 || distance<1e-6) continue;
       const radius=clamp(.105*lens.f/spread,2.4*far,11);
-      copies.push({...p,point:{id:source.id,color:source.color,position,copy:true},
+      copies.push({...p,point:{id:source.id,color:source.color,position,copy:true,address:pose.address},
                    distance,radius,opacity,long});
     }
   }
   for(const source of points) {
-    project(source,source.position,false);
+    const original=locate(model,source,pose.address);
+    project(source,original,false);
     if(!nearby) continue;
     for(const position of nearby(source.position)) {
-      if(!rule.isSource(source.position,position)) project(source,position,true);
+      if(!original || !rule.isSource(original,position)) project(source,position,true);
     }
   }
   const farFirst=(a,b)=>b.distance-a.distance;

@@ -73,10 +73,10 @@ function buildPatch(source,depth) {
 export const hyperbolicRepeat={
   explanation:'Each neighboring cube uses a fixed turn. Go around the five cubes sharing an edge and the starting orientation is restored. Copies on shared edges can coincide.',
   reach:H.R*range,
-  // The squared Lorentz chord is 4 sinh²(d/(2R)). Subtract the points
-  // before the inner product to resolve the source even near the 110-unit
-  // precision limit, where raw components can be tens of thousands.
+  // Equal points have nearly equal time components. Reject remote
+  // originals before rounding can make their Lorentz chord vanish.
   isSource(p,q) {
+    if(Math.abs(p[3]-q[3])>1e-5*p[3]) return false;
     const x=p[0]-q[0],y=p[1]-q[1],z=p[2]-q[2],w=p[3]-q[3];
     return x*x+y*y+z*z-w*w<4e-12;
   },

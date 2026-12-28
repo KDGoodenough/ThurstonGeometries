@@ -1,16 +1,20 @@
+import {locate} from '../core/atlas.js';
 import {icon} from './icons.js';
 import {axisColors,palette} from '../render/palette.js';
 import {pointName} from '../core/points.js';
 
 export const $=id=>document.getElementById(id);
 const fmt = x => Math.abs(x)<.005 ? '0.00' : x.toFixed(2);
-export function formatPoint(model,point) {
-  const coordinates=model.coordinates(point.position).map(fmt).join(', ');
-  return '<span class="point-tag"><i style="--color:'+palette[point.color].base+'"></i>'+(point.copy?'Copy of ':'')+pointName(point.id)+'</span><span class="xyz">('+coordinates+')</span>';
+export function formatPoint(model,point,address) {
+  const local=locate(model,point,address);
+  const coordinates=local && (model.pointValid(local) || point.copy)
+    ? '('+model.coordinates(local).map(fmt).join(', ')+')' : 'Visit distant point';
+  return '<span class="point-tag"><i style="--color:'+palette[point.color].base+'"></i>'+(point.copy?'Copy of ':'')+pointName(point.id)+'</span><span class="xyz">'+coordinates+'</span>';
 }
 export function cameraReadout(model,pose) {
   const coords=model.coordinates(model.observerPoint(pose));
   const parent=$('coords');
+  parent.toggleAttribute('data-local',pose.address!==undefined);
   if(parent.childElementCount!==coords.length) {
     parent.replaceChildren();
     for(const [i,name] of model.axes.entries()) {
@@ -93,7 +97,7 @@ export function closeColors() {
   $('palette').hidden=true;
   $('color').setAttribute('aria-expanded','false');
 }
-export function renderList(points,focus,remove) {
+export function renderList(points,focus,remove,address) {
   $('count').textContent=$('total').textContent=points.items.length;
   $('list').replaceChildren();
   $('pointStatus').textContent=points.persistent?'Switching geometry resets your points.':'Points reset when you switch geometry or reload.';
@@ -102,7 +106,7 @@ export function renderList(points,focus,remove) {
     const row=document.createElement('div');
     row.className='list-item';
     const name=pointName(point.id);
-    row.innerHTML='<button class="target" title="Look at '+name+'">'+formatPoint(points.model,point)+icon('focus')+'</button>'+
+    row.innerHTML='<button class="target" title="Look at '+name+'">'+formatPoint(points.model,point,address)+icon('focus')+'</button>'+
       '<button class="icon-btn danger" title="Delete '+name+'" aria-label="Delete '+name+'">'+icon('trash')+'</button>';
     row.firstElementChild.onclick=()=>focus(point);
     row.lastElementChild.onclick=()=>remove(point);

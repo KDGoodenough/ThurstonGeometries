@@ -1,3 +1,5 @@
+import {locate} from './atlas.js';
+
 /** Stored colors are palette keys. Rendering styles live in render/palette.js. */
 export function pointName(index) {
   let name = '';
@@ -36,7 +38,8 @@ export class Points {
     return model===this.model ? this : new Points(model,this.colors,this.storage,true);
   }
   valid(p) {
-    return p && Number.isSafeInteger(p.id) && p.id >= 0 && this.model.pointValid(p.position) && this.colors.includes(p.color);
+    return p && Number.isSafeInteger(p.id) && p.id >= 0 && this.model.pointValid(p.position)
+      && (p.address===undefined || this.model.travel?.valid(p.address)) && this.colors.includes(p.color);
   }
   save() {
     try { if (this.persistent) this.storage.setItem(this.key, JSON.stringify({modelId:this.model.id,items:this.items})); }
@@ -49,12 +52,16 @@ export class Points {
     this.redoStack.length = 0;
     this.save();
   }
-  findAt(position) {
-    return this.items.find(p => this.model.samePoint(p.position, position));
+  findAt(position,address) {
+    return this.items.find(p=>{
+      const local=locate(this.model,p,address);
+      return local && this.model.samePoint(local,position);
+    });
   }
-  add(position, color) {
+  add(position, color, address) {
     const id = (this.items.at(-1)?.id ?? -1) + 1;
     const p = {id, position, color};
+    if(address!==undefined) p.address=address;
     if (!this.valid(p)) throw new RangeError('Point out of range');
     this.commit([...this.items,p]);
     return p;

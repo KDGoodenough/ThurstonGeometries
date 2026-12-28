@@ -5,6 +5,7 @@ import {clipSegment} from '../render/clip.js';
 // cannot leave a future path on the screen. Camera vectors are valid only
 // for the pose and the visible set of emitting cells that produced them.
 export function trailRenderer(space,vectors,origin,model) {
+  const primary=origin ? vectors.length : 0;
   let previousPose,previousCopies;
   const knots=new Map();
   const straight=model.id==='euclidean-v1' || model.k===-1;
@@ -18,8 +19,8 @@ export function trailRenderer(space,vectors,origin,model) {
     if(distance===0) {
       // All rays of a given source share one initial position.
       const zero=space.ray(vectors[0],0);
-      result.fill(project(origin(zero)),0,vectors.length);
-      at=vectors.length;
+      if(origin) result.fill(project(origin(zero)),0,primary);
+      at=primary;
       if(copies) for(const c of copies) {
         if(c.n) result.fill(project(c.p),at,at+c.n);
         at+=c.n;
@@ -27,7 +28,7 @@ export function trailRenderer(space,vectors,origin,model) {
       return result;
     }
     const rays=vectors.map(d=>space.ray(d,distance));
-    for(const ray of rays) result[at++]=project(origin(ray));
+    if(origin) for(const ray of rays) result[at++]=project(origin(ray));
     if(copies) for(const c of copies) {
       for(let j=0;j<c.n;j++) result[at++]=project(c.emit(rays[j]));
     }
@@ -42,7 +43,6 @@ export function trailRenderer(space,vectors,origin,model) {
     }
     const start=Math.max(0,radius-length),span=radius-start;
     if(span<=0) return;
-    const primary=vectors.length;
     const secondary=model.k===1 && !copies;
     const xMax=lens.cx/lens.f,yMax=lens.cy/lens.f;
     const scale=primary>1024 ? .67 : primary>512 ? .82 : 1;
@@ -85,7 +85,7 @@ export function trailRenderer(space,vectors,origin,model) {
       }
       if(heads.length>primary) batch(primary,heads.length,false,.025+.18*t*t,.86);
       if(secondary) batch(0,primary,true,.04+.18*t,1);
-      batch(0,primary,false,scale*(.085+.74*t**1.5),1.05+.6*t);
+      if(primary) batch(0,primary,false,scale*(.085+.74*t**1.5),1.05+.6*t);
       previous=positions;
       from=to;
     }

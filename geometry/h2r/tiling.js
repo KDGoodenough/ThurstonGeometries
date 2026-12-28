@@ -14,14 +14,14 @@ export const side=R*pentagon.side;
 const ring=(r,w,phase)=>Array.from({length:5},(_,i)=>
   [r*Math.cos(2*i*A+phase),r*Math.sin(2*i*A+phase),w]);
 export const vertices=ring(so,co,0);
-const mirrors=ring(ch,sh,A);
+export const mirrors=ring(ch,sh,A);
 const reflect=(p,n)=>sub(p,scale(n,2*inner(p,n)));
 export const act=(p,steps)=>steps.reduce(reflect,p);
 const undo=(p,steps)=>steps.reduceRight(reflect,p);
 
 // Recover the time component at every step. This prevents a tiny
 // initial norm error being amplified by a long sequence of reflections.
-function reflectPoint(p,n) {
+export function reflectPoint(p,n) {
   const [x,y]=reflect(p,n);
   return [x,y,Math.hypot(1,x,y)];
 }
@@ -116,6 +116,7 @@ export const repeat={
   reach:range*R,
   explanation:'Mirroring a pentagon across its sides fills a horizontal layer. Every layer repeats by the same vertical step. A dot on a shared wall appears there only once.',
   isSource(p,q) {
+    if(Math.abs(p[2]-q[2])>1e-5*p[2]) return false;
     const delta=sub(p,q);
     return Math.abs(p[3]-q[3])<1e-7 && inner(delta,delta)<1e-13;
   },

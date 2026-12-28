@@ -4,6 +4,7 @@ import {readRoute,writeRoute,supportsSurface,SHOW_HOLONOMY} from './core/views.j
 import {createLab} from './experiments/lab.js';
 import {radiusFor} from './geometry/depth.js';
 import {clamp} from './core/vector.js';
+import {fly,interpolate,focusPoint,markerImages} from './core/atlas.js';
 import {dragView} from './core/drag.js';
 import {Points,pointName} from './core/points.js';
 import {palette} from './render/palette.js';
@@ -83,7 +84,7 @@ function setPose(next,automated=false) {
 }
 function transition(target,reset=false) {
   motion={source:pose,target,start:performance.now(),reset};
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if(target.address!==pose.address || matchMedia('(prefers-reduced-motion: reduce)').matches) {
     setPose(target);
     atHome=reset;
   }
@@ -126,7 +127,7 @@ function endpoint(x,y) {
 }
 function refresh() {
   $('inspector').hidden=true;
-  renderList(points,focus,remove);
+  renderList(points,focus,remove,pose.address);
   lab.changeSpace(geometries[active],points.items);
   redraw=true;
 }
@@ -135,13 +136,13 @@ function add(position,here=false) {
   if(!position) return toast(Math.abs(model.coordinates(model.observerPoint(pose))[2])<1e-8
     ? 'Move off the grid to place a point on it' : 'Aim inside the grid');
   if(!model.pointValid(position)) return toast('Point beyond the numerical range');
-  const existing = points.findAt(position);
+  const existing = points.findAt(position,pose.address);
   if(existing) {
     toast('Point '+pointName(existing.id)+' is already here');
     return;
   }
   here ||= model.samePoint(position,model.observerPoint(pose));
-  const p=points.add(position,color);
+  const p=points.add(position,color,pose.address);
   refresh();
   if(here) toast('Marked '+pointName(p.id)+' here. Move away to see it.');
   else if(!points.persistent) toast('Placed '+pointName(p.id)+' for this session');
@@ -155,13 +156,13 @@ function remove(point) {
 function focus(point) {
   panel(null);
   updateCorner(false);
-  transition(model.focus(pose,point.position));
+  transition(focusPoint(model,pose,point));
 }
 function inspect(p) {
   selected=p;
   $('inspector').hidden=!p;
   if(p) {
-    $('selected').innerHTML=formatPoint(model,p);
+    $('selected').innerHTML=formatPoint(model,p,pose.address);
     $('original').hidden=!p.copy;
     $('remove').hidden=!!p.copy;
     $('remove').title=viewport.repeat ? 'Delete this point and its copies' : 'Delete point';
@@ -171,7 +172,7 @@ function inspect(p) {
 }
 function updatePath() {
   if($('inspector').hidden || !selected) return;
-  const paths=model.images(pose,selected.position);
+  const paths=markerImages(model,pose,selected);
   const target=paths.find(im=>im.direction[2]>0) || paths[0];
   $('pathLength').textContent=target
     ? (target.long ? 'Long path · ' : 'Distance · ')+target.distance.toFixed(2)+' units'
@@ -415,9 +416,7 @@ switchSpace(active);
 const actions={
   command,
   move(delta) {
-    const next=model.move(pose,delta);
-    if(next===pose) return toast('Precision limit · Turn back or reset the view');
-    setPose(next);
+    setPose(fly(model,pose,delta));
   },
   rotate: (yaw,pitch)=>setPose(model.turn(pose,yaw,pitch)),
   drag(gesture,x,y) {
@@ -466,7 +465,14 @@ bindIntroduction(intro,$('openIntro'),storage,{
   }
 });
 
+let displayedAddress;
 function draw() {
+  if(displayedAddress!==pose.address) {
+    displayedAddress=pose.address;
+    renderList(points,focus,remove,pose.address);
+    if(!$('exact').hidden) $('addByXYZ').click();
+    if(!$('inspector').hidden) inspect(selected);
+  }
   if(viewport.dirty) cameraReadout(model,pose);
   updatePath();
   // Refresh the hit map before resolving a stationary pointer. This matters
@@ -477,7 +483,7 @@ function draw() {
   const selection=$('inspector').hidden ? null : selected;
   const candidate=placing && pointer && !picked && endpoint(pointer.x,pointer.y);
   const position=candidate && model.pointValid(candidate) ? candidate : null;
-  viewport.draw(pose,points.items,settings,selection,position?{position,color}:null,cornerView ? (volume ? (count() ? 360/count() : 0) : geometries[active].angle) : 0,alternate(),lab);
+  viewport.draw(pose,points.items,settings,selection,position?{position,color,address:pose.address}:null,cornerView ? (volume ? (count() ? 360/count() : 0) : geometries[active].angle) : 0,alternate(),lab);
   redraw=false;
 }
 
@@ -485,7 +491,7 @@ function frame(now) {
   poll();
   if(motion) {
     const t=clamp((now-motion.start)/420,0,1);
-    setPose(t===1?motion.target:model.mix(motion.source,motion.target,t*t*(3-2*t)),true);
+    setPose(t===1?motion.target:interpolate(model,motion.source,motion.target,t*t*(3-2*t)),true);
     if(t===1) {atHome=motion.reset;motion=null;}
   }
   if(lab.tick(now,intro.open)) redraw=true;

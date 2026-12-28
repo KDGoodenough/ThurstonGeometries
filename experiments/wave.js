@@ -1,3 +1,4 @@
+import {locate} from '../core/atlas.js';
 import {trailRenderer} from './trails.js';
 import {emitter} from './emitters.js';
 import {radiusFor} from '../geometry/depth.js';
@@ -41,9 +42,11 @@ function paint(ctx,points,color,opacity,size,primary) {
   }
 }
 
-export function wave({model,repeat:rule},source,count) {
+export function wave({model,repeat:rule},source,count,address) {
   if(!Number.isInteger(count) || count<1) throw new RangeError('Choose a positive particle count.');
-  const space=emitter(model,source),origin=space.at(source);
+  const point={position:source,address};
+  const space=emitter(model,source),initial=space.at(source);
+  let local=source,origin=initial;
   const vectors=directions(count);
   const maxRadius=model.k===1 ? 2*Math.PI*model.R : Math.min(64,(model.range ?? Infinity)-3);
   let previousEye,previousDepth,centers,previousRadius,rays;
@@ -58,7 +61,7 @@ export function wave({model,repeat:rule},source,count) {
     centers=[];
     let weight=0;
     for(const p of nearby) {
-      if(rule.isSource(source,p)) continue;
+      if(local && rule.isSource(local,p)) continue;
       const distance=model.images(pose,p)[0]?.distance ?? (model.samePoint(pose.position,p) ? 0 : reach);
       const f=Number.isFinite(reach) ? distance/reach : 0;
       if(f>=.98) continue;
@@ -91,6 +94,14 @@ export function wave({model,repeat:rule},source,count) {
   }
   let trails=null;
   function draw(ctx,lens,pose,radius,repeat=false,depth=1,color='#45f1cc',trailLength=0) {
+    // A chart change moves the primary emitter in local coordinates.
+    // Keep using the saved seed for the orbit, even with no local primary.
+    const center=locate(model,point,pose.address);
+    if(local!==center) {
+      local=center;
+      origin=local && space.at(local);
+      previousEye=trails=null;
+    }
     const echoes=repeat ? copies(pose,depth) : null;
     const heads=trailLength>0 && radius>0 ? [] : null;
     if(!heads) trails=null;
@@ -112,12 +123,12 @@ export function wave({model,repeat:rule},source,count) {
         if(pixel && lens.contains(pixel,4)) dots.push(pixel.x,pixel.y);
       }
     }
-    trace(origin,count,4);
+    if(origin) trace(origin,count,4);
     if(echoes) for(const c of echoes) {
       if(c.n) trace(c.emit,c.n,Math.min(3,Math.floor(4*(1-c.f))));
     }
     ctx.save();
-    if(heads) {
+    if(heads?.length) {
       trails??=trailRenderer(space,vectors,origin,model);
       trails(ctx,lens,pose,echoes,radius,trailLength,heads,project,color);
     }
@@ -126,7 +137,7 @@ export function wave({model,repeat:rule},source,count) {
     ctx.restore();
   }
   return {maxRadius,draw,sample(radius,p=source) {
-    const map=p===source ? origin : space.at(p);
+    const map=p===source ? initial : space.at(p);
     return particles(radius).map(map);
   }};
 }

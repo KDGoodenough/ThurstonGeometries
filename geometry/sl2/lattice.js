@@ -32,11 +32,12 @@ const mod=t=>t-PERIOD*Math.round(t/PERIOD);
 const key=([x,y])=>Math.round(x*1e8)+','+Math.round(y*1e8);
 const violation=([x,y],[a,b])=>2*(a*x+b*y)-d*(1+x*x+y*y);
 
-export function fold(p) {
+export function fold(p,steps) {
   let world=identity;
   for(let i=0;i<80;i++) {
     const j=normals.findIndex(n=>violation(p,n)>1e-11);
     if(j<0) break;
+    steps?.push(j);
     p=apply(mirrors[j],p);
     world=compose(world,mirrors[j]);
   }

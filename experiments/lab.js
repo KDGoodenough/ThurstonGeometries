@@ -115,6 +115,10 @@ export function createLab({focus,toggleRepeat,redraw}) {
     $('waveLabel').textContent=on?'Nearby copies emit together':'One source';
     $('waveRepeat').textContent=on?'Isolate source':'Repeat in cells';
   }
+  function launch() {
+    const [source]=picks();
+    return wave(entry,source.position,particles,source.address);
+  }
   function rebuild(autoplay=true) {
     loop=trace=waves=null;
     warning='';
@@ -124,7 +128,7 @@ export function createLab({focus,toggleRepeat,redraw}) {
         if(holonomy()) {
           loop=triangle(entry,picks().map(p=>p.position));
           trace=triangleTrace(entry,loop);
-        } else waves=wave(entry,picks()[0].position,particles);
+        } else waves=launch();
         clock.reset(loop ? 10 : waves.maxRadius/2,autoplay && advanceOnPick());
       } catch(error) {
         loop=trace=waves=null;
@@ -189,7 +193,7 @@ export function createLab({focus,toggleRepeat,redraw}) {
   };
   $('labFocus').onclick=()=>{
     clock.seek(clock.progress);
-    focus({position:current()});
+    focus(loop ? {position:current()} : picks()[0]);
     updatePlayback();redraw();
   };
   $('editSource').onclick=()=>{store([]);rebuild();};
@@ -211,14 +215,14 @@ export function createLab({focus,toggleRepeat,redraw}) {
   function setParticles(n) {
     if(Number.isFinite(n)) particles=Math.min(2048,Math.max(1,Math.round(n)));
     $('particleCount').value=$('particles').value=particles;
-    if(waves) waves=wave(entry,picks()[0].position,particles);
+    if(waves) waves=launch();
     redraw();
   }
   $('particles').oninput=e=>setParticles(e.target.valueAsNumber);
   $('particleCount').oninput=e=>{
     const n=e.target.valueAsNumber;
     if(waves && Number.isInteger(n) && n>=1 && n<=2048) {
-      particles=n;$('particles').value=n;waves=wave(entry,picks()[0].position,n);redraw();
+      particles=n;$('particles').value=n;waves=launch();redraw();
     }
   };
   $('particleCount').onchange=e=>setParticles(e.target.valueAsNumber);

@@ -1,3 +1,4 @@
+import {locate} from '../core/atlas.js';
 import {paintVolume} from './wire.js';
 import {paintCorner} from './corner.js';
 import {Lens} from '../core/lens.js';
@@ -63,10 +64,11 @@ export class Viewport {
       ctx.fillRect(0,0,lens.width,lens.height);
       ctx.restore();
     }
+    const copy=selection?.copy && locate(this.model,selection,pose.address);
     for(const m of this.markers) {
       const selected=selection?.id===m.point.id,labels=settings.labels || activeLab;
       if(m.point.copy) {
-        const active=selected && selection.copy && this.repeat.isSource(selection.position,m.point.position);
+        const active=selected && copy && this.repeat.isSource(copy,m.point.position);
         paintCopy(ctx,m,{labels,selected,active,muted:(selection || activeLab) && !selected});
       } else paintMarker(ctx,m,{labels,selected});
     }

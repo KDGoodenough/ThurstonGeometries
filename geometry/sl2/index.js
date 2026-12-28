@@ -19,6 +19,6 @@ export const sl2={
     }
   },
   description:'Travel through a hyperbolic plane carrying an unwrapped direction. Tilting your path bends its projection onto the plane.',
-  coordinates:'X and Y give a radial displacement on the base, up to 81 units from the origin. Z is the angle in arc units. A full turn adds 18π to Z.',
+  coordinates:'X and Y give a radial displacement on the base, up to 81 units from the local origin. Z is the angle in arc units. A full turn adds 18π to Z.',
   movement:'Tilt the view and hold W. The projected path bends even though you follow a geodesic. Only one path to each point is shown.'
 };
