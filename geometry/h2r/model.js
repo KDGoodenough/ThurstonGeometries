@@ -1,3 +1,5 @@
+import {mixRoll} from '../../core/roll.js';
+import {productView} from '../product/view.js';
 import {pentagon,ring} from '../patterns.js';
 import {add,scale,clamp} from '../../core/vector.js';
 
@@ -33,13 +35,12 @@ export function axes({position:[x,y,w],heading}) {
   const c=cos(heading),s=sin(heading);
   return [add(scale(X,c),scale(Y,-s)),add(scale(X,s),scale(Y,c))];
 }
-function chartAxes({heading,pitch}) {
-  const c=cos(heading),s=sin(heading),a=cos(pitch),b=sin(pitch);
-  return [[c,-b*s,a*s],[-s,-b*c,a*c],[0,a,b]];
+function chartAxes(pose) {
+  const c=cos(pose.heading),s=sin(pose.heading),{local}=productView(pose);
+  return [local(c,s,0),local(-s,c,0),local(0,0,1)];
 }
-export function unpack({pitch},[right,up,forward]) {
-  const c=cos(pitch),s=sin(pitch);
-  return [right,c*forward-s*up,s*forward+c*up];
+export function unpack(pose,ray) {
+  return productView(pose).world(ray);
 }
 
 // Apply the exact hyperbolic exponential in a frame translated along X so
@@ -53,7 +54,7 @@ function travel(pose,[right,north,dz]) {
   const c=cosh(t),s=sinh(t),cy=hypot(1,y);
   const qx=x*(c+s*b*y/cy)+w*s*a/cy,qy=y*c+cy*b*s;
   const angle=atan2(a*cy,y*s+cy*b*c)-atan2(a,b);
-  return {position:[qx,qy,hypot(1,qx,qy),z+dz],heading:pose.heading+angle,pitch:pose.pitch};
+  return {...pose,position:[qx,qy,hypot(1,qx,qy),z+dz],heading:pose.heading+angle};
 }
 function move(pose,{right=0,forward=0,lift=0}) {
   const delta=unpack(pose,[right,0,forward]);
@@ -79,8 +80,7 @@ function log(pose,q) {
 function images(pose,q) {
   const [x,y,z]=log(pose,q),d=hypot(x,y,z);
   if(d<1e-9) return [];
-  const c=cos(pose.pitch),s=sin(pose.pitch);
-  return [{direction:[x/d,(c*z-s*y)/d,(s*z+c*y)/d],distance:d}];
+  return [{direction:scale(productView(pose).local(x,y,z),1/d),distance:d}];
 }
 function focus(pose,p) {
   if(hypot(...log(pose,p))<.05) {
@@ -94,7 +94,8 @@ function interpolate(a,b,t) {
   if(t<=0) return a;
   if(t>=1) return b;
   const delta=log(a,b.position),angle=b.heading-travel(a,delta).heading;
-  return turn(travel(a,scale(delta,t)),atan2(sin(angle),cos(angle))*t,(b.pitch-a.pitch)*t);
+  const pose=turn(travel(a,scale(delta,t)),atan2(sin(angle),cos(angle))*t,(b.pitch-a.pitch)*t);
+  return {...pose,roll:mixRoll(a,b,t)};
 }
 // Step through the side at angle 3π/5 to the middle of the adjacent
 // prism. In this transported frame the first corner lies at π/10.

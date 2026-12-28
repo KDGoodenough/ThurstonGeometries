@@ -4,6 +4,7 @@ import {readRoute,writeRoute,supportsSurface,SHOW_HOLONOMY} from './core/views.j
 import {createLab} from './experiments/lab.js';
 import {radiusFor} from './geometry/depth.js';
 import {clamp} from './core/vector.js';
+import {dragView,steer} from './core/drag.js';
 import {Points,pointName} from './core/points.js';
 import {palette} from './render/palette.js';
 import {Viewport} from './render/viewport.js';
@@ -418,10 +419,13 @@ const actions={
     if(next===pose) return toast('Precision limit · Turn back or reset the view');
     setPose(next);
   },
-  rotate: (yaw,pitch)=>setPose(model.turn(pose,yaw,pitch)),
-  turn(dx,dy) {
-    const sensitivity=1/Math.max(240,viewport.lens.f);
-    this.rotate(dx*sensitivity,-dy*sensitivity);
+  rotate: (yaw,pitch)=>setPose(steer(model,pose,yaw,pitch)),
+  drag(gesture,x,y) {
+    // Leaving column view restores the flight lens. Pick up the original
+    // direction with the old lens and land it using the restored one.
+    const initialLens=viewport.lens;
+    if(cornerView) updateCorner(false);
+    setPose(dragView(gesture,model,pose,viewport.lens,x,y,initialLens));
   },
   hover(pos){pointer=pos;if(placing) redraw=true;},
   dismiss(){

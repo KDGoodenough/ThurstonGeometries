@@ -24,14 +24,14 @@ export function drawInterior(pose,wire,depth) {
   const weights=gridWeights(depth);
   if(!weights[2]) return;
   const {local}=localFrame(pose),eye=pose.position;
-  const [,up,forward]=local([0,0,0],1);
+  const [right,up,forward]=local([0,0,0],1);
   // Project once per horizontal sample. In S² × R the height just adds
   // a fixed camera vector, even while the observer is looking straight up.
   function project(p) {
     const h=horizontalLog(eye,p);
     return h && local(h,0);
   }
-  const at=([x,y,z],dz)=>[x,y+up*dz,z+forward*dz];
+  const at=([x,y,z],dz)=>[x+right*dz,y+up*dz,z+forward*dz];
   const base=Math.round(eye[3]/SIDE)*SIDE-eye[3];
   const levels={};
   for(const level of [2,4,6]) {
@@ -54,8 +54,8 @@ export function drawInterior(pose,wire,depth) {
   // Without a lens, geometry consumers receive the complete grid.
   const lens=wire.lens,sx=lens && lens.cx/lens.f,sy=lens && lens.cy/lens.f;
   function outside(v,dz) {
-    const z=v[2]+forward*dz,y=v[1]+up*dz;
-    return (z<0 ? 1:0) | (v[0]>sx*z ? 2:0) | (v[0]< -sx*z ? 4:0) |
+    const x=v[0]+right*dz,y=v[1]+up*dz,z=v[2]+forward*dz;
+    return (z<0 ? 1:0) | (x>sx*z ? 2:0) | (x< -sx*z ? 4:0) |
       (y>sy*z ? 8:0) | (y< -sy*z ? 16:0);
   }
   for(const {level,points} of arcs) {

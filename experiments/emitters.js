@@ -1,3 +1,4 @@
+import {productView} from '../geometry/product/view.js';
 import {frame as flatFrame} from '../geometry/euclidean/model.js';
 import {sphereFrame,boost,shift} from '../geometry/volume/quadric.js';
 import {foldPoint,neighbor} from '../geometry/repeat/hyperbolic.js';
@@ -99,11 +100,11 @@ export function emitter(model,source) {
             return h && local(h,p[3]-pose.position[3]);
           };
         }
-        const [right,north]=axes(pose),c=Math.cos(pose.pitch),s=Math.sin(pose.pitch);
+        const [right,north]=axes(pose),view=productView(pose);
         return p=>{
           const x=inner(p,right),y=inner(p,north),z=p[3]-pose.position[3];
           const h=Math.hypot(x,y),k=h ? R*Math.asinh(h)/h : R;
-          return [k*x,c*z-s*k*y,s*z+c*k*y];
+          return view.local(k*x,k*y,z);
         };
       }
     };

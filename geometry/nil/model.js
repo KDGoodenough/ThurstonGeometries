@@ -1,3 +1,4 @@
+import {mixRoll} from '../../core/roll.js';
 import {twoRings} from '../patterns.js';
 import {clamp,norm,scale} from '../../core/vector.js';
 import {frame} from '../euclidean/model.js';
@@ -103,7 +104,7 @@ function mix(a,b,t) {
   if(t>=1) return b;
   const v=logFrom(a.position,b.position);
   const position=v ? endpoint(a.position,v,t) : a.position.map((x,i)=>x+t*(b.position[i]-x));
-  return {position,heading:a.heading+wrap(b.heading-a.heading)*t,pitch:a.pitch+t*(b.pitch-a.pitch)};
+  return {position,heading:a.heading+wrap(b.heading-a.heading)*t,pitch:a.pitch+t*(b.pitch-a.pitch),roll:mixRoll(a,b,t)};
 }
 
 // In the next cell, align the bottom ring with the axes and the top

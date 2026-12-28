@@ -1,3 +1,5 @@
+import {frame} from '../euclidean/model.js';
+import {mixRoll} from '../../core/roll.js';
 import {pentagon,twoRings} from '../patterns.js';
 import {clamp,scale} from '../../core/vector.js';
 
@@ -109,13 +111,7 @@ const pointValid=p=>Array.isArray(p) && p.length===3 && p.every(Number.isFinite)
   && square(p[0],p[1])<=Math.tanh(MAX_RADIUS/2)**2+1e-13 && Math.abs(p[2]*R)<=1e6;
 const samePoint=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])<1e-10;
 
-export function frame({heading,pitch}) {
-  const a=Math.cos(heading),b=Math.sin(heading),c=Math.cos(pitch),s=Math.sin(pitch);
-  return {
-    local([x,y,z]) {const along=b*x+a*y;return [a*x-b*y,c*z-s*along,s*z+c*along];},
-    world([r,u,d]) {const along=c*d-s*u;return [a*r+b*along,-b*r+a*along,c*u+s*d];}
-  };
-}
+export {frame};
 function turn(pose,yaw,pitch) {
   return {...pose,heading:wrap(pose.heading+yaw),pitch:clamp(pose.pitch+pitch,-PI/2,PI/2)};
 }
@@ -146,7 +142,7 @@ function mix(a,b,t) {
   if(t<=0) return a;
   if(t>=1) return b;
   const position=a.position.map((x,i)=>x+t*(b.position[i]-x));
-  return {position,heading:a.heading+wrap(b.heading-a.heading)*t,pitch:a.pitch+t*(b.pitch-a.pitch)};
+  return {position,heading:a.heading+wrap(b.heading-a.heading)*t,pitch:a.pitch+t*(b.pitch-a.pitch),roll:mixRoll(a,b,t)};
 }
 const home=()=>focus({position:[0,0,0],heading:0,pitch:0},center);
 // A reflection across the next pentagon side moves the origin by two

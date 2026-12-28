@@ -1,3 +1,4 @@
+import {productView} from '../product/view.js';
 import {deepHorizon} from '../depth.js';
 import {add,scale} from '../../core/vector.js';
 import {paintCompass} from '../../render/compass.js';
@@ -44,7 +45,8 @@ function draw(pose,wire,details,depth=1) {
     const k=r ? R*Math.asinh(r)/r : R;
     return [k*x,k*y];
   }
-  const local=([x,y],dz)=>[x,c*dz-s*y,s*dz+c*y];
+  const view=productView(pose);
+  const local=([x,y],dz)=>view.local(x,y,dz);
   const fade=(h2,dz,limit=reach)=>{
     const d2=h2+dz*dz;
     const thinning=limit===reach ? 1 : Math.min(1,Math.max(0,(limit-Math.sqrt(d2))/(.35*R)));
@@ -82,14 +84,17 @@ function draw(pose,wire,details,depth=1) {
   // Distant pentagons subtend only a few pixels. Use one segment per
   // side and draw each shared post or edge at most once.
   const posts=new Set(),edges=new Set();
+  // Bound the unrolled horizontal field by the full rotated viewport.
+  const {lens}=wire,roll=pose.roll??0;
+  const extent=lens && (Math.abs(Math.cos(roll))*lens.cx+Math.abs(Math.sin(roll))*lens.cy)/lens.f;
   for(const {cell,limit} of distantColumns(eye,steps,maxRange,reach/R)) {
     if(-inner(eye,cell.p)<Math.cosh(maxRange-radius)) continue;
-    if(wire.lens) {
+    if(lens) {
       // Horizontal logarithms shrink distances, so all five corners
       // lie within one circumradius of the projected center.
       const [x,y]=log(cell.p),margin=radius*R;
       const front=c*y+Math.abs(s)*(limit*R+side)+margin;
-      if(front<=0 || Math.abs(x)>margin+front*wire.lens.cx/wire.lens.f) continue;
+      if(front<=0 || Math.abs(x)>margin+front*extent) continue;
     }
     const ring=cell.ring??=vertices.map(v=>act(v,cell.steps));
     for(let i=0;i<5;i++) {

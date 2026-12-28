@@ -1,3 +1,4 @@
+import {mixRoll, rollFrame} from '../../core/roll.js';
 import {add, sub, scale, dot, norm, clamp} from '../../core/vector.js';
 
 const TAU = Math.PI * 2;
@@ -7,14 +8,21 @@ const limit = Math.PI/2 - .00001;
 /** World coordinates are right-handed with Z up. Heading zero faces +Y.
  * The short-lived basis is recomputed analytically to prevent rotation drift.
  */
-export function frame({heading, pitch}) {
+export function frame(pose) {
+  const {heading, pitch} = pose;
   const c = Math.cos(heading), s = Math.sin(heading);
   const a = Math.cos(pitch), b = Math.sin(pitch);
   const right = [c,-s,0], up = [-s*b,-c*b,a], forward = [s*a,c*a,b];
+  // Fold optical roll into the basis once. The same transform then
+  // projects every vertex, marker and wave particle in the scene.
+  if (pose.roll) {
+    const {local} = rollFrame(pose);
+    for (let i=0; i<3; i++) [right[i], up[i]] = local([right[i], up[i], forward[i]]);
+  }
   return {
     right, up, forward,
     local: v => [dot(v,right),dot(v,up),dot(v,forward)],
-    world: ([r,u,f]) => [r*c-u*s*b+f*s*a, -r*s-u*c*b+f*c*a, u*a+f*b],
+    world: ([r,u,f]) => right.map((x,i) => r*x+u*up[i]+f*forward[i]),
   };
 }
 
@@ -85,6 +93,7 @@ export const euclidean = {
       position: add(a.position,scale(sub(b.position,a.position),t)),
       heading: a.heading + wrap(b.heading-a.heading)*t,
       pitch: a.pitch+(b.pitch-a.pitch)*t,
+      roll: mixRoll(a,b,t),
     };
   },
   gridHit(pose, direction) {

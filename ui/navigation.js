@@ -66,7 +66,7 @@ function bindStick(element,poll,look=false) {
 /** Translate raw input into motion intents. No world coordinates here. */
 export function bindNavigation(canvas, actions, speed) {
   const held=new Set();
-  let active=null, dragging=false;
+  let active=null;
   let last=performance.now();
   const move=bindStick(document.querySelector('#stick'),poll);
   const look=bindStick(document.querySelector('#lookStick'),poll,true);
@@ -81,11 +81,12 @@ export function bindNavigation(canvas, actions, speed) {
     for(const release of liftResets) release();
     endDrag();
   }
-  function endDrag() {
+  function endDrag(hover=null) {
+    const id=active?.id;
     active=null;
-    dragging=false;
+    if(id!==undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
     canvas.classList.remove('dragging');
-    actions.hover(null);
+    actions.hover(hover);
   }
   window.addEventListener('blur',reset);
   document.addEventListener('visibilitychange',reset);
@@ -124,33 +125,35 @@ export function bindNavigation(canvas, actions, speed) {
     if(active || e.button!==0) return;
     canvas.focus({preventScroll:true});
     canvas.setPointerCapture(e.pointerId);
-    active={id:e.pointerId,x:e.clientX,y:e.clientY,dismiss:actions.dismiss()};
-    dragging=false;
+    active={id:e.pointerId,x:e.clientX,y:e.clientY,dismiss:actions.dismiss(),dragging:false};
   });
+  function dragTo({clientX:x,clientY:y}) {
+    if(x===active.x && y===active.y) return;
+    if(!active.dragging) {
+      // Keep the original grab pixel through small click/tap movements.
+      if(Math.hypot(x-active.x,y-active.y)<4) return;
+      active.dragging=true;
+      canvas.classList.add('dragging');
+      actions.hover(null);
+    }
+    actions.drag(active,x,y);
+    active.x=x;
+    active.y=y;
+  }
   canvas.addEventListener('pointermove',e=>{
     if(!active) {
       if(e.pointerType!=='touch') actions.hover({x:e.clientX,y:e.clientY});
       return;
     }
-    if(e.pointerId!==active.id) return;
-    const dx=e.clientX-active.x, dy=e.clientY-active.y;
-    if(!dragging && Math.hypot(dx,dy)<4) return;
-    if(!dragging) {
-      dragging=true;
-      canvas.classList.add('dragging');
-      actions.hover(null);
-    }
-    active.x=e.clientX;
-    active.y=e.clientY;
-    actions.turn(dx,dy);
+    if(e.pointerId===active.id) dragTo(e);
   });
   canvas.addEventListener('pointerup',e=>{
     if(e.pointerId!==active?.id) return;
-    if(!dragging && !active.dismiss) actions.click(e.clientX,e.clientY,e.pointerType==='touch');
-    active=null;
-    dragging=false;
-    canvas.classList.remove('dragging');
-    if(e.pointerType!=='touch') actions.hover({x:e.clientX,y:e.clientY});
+    // The browser may coalesce the last move into the release event.
+    dragTo(e);
+    const touch=e.pointerType==='touch';
+    if(!active.dragging && !active.dismiss) actions.click(e.clientX,e.clientY,touch);
+    endDrag(touch ? null : {x:e.clientX,y:e.clientY});
   });
   for(const name of ['pointercancel','lostpointercapture']) {
     canvas.addEventListener(name,e=>{if(active?.id===e.pointerId) endDrag();});

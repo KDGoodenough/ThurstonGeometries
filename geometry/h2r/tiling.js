@@ -1,3 +1,4 @@
+import {productView} from '../product/view.js';
 import {pentagon} from '../patterns.js';
 import {deepHorizon} from '../depth.js';
 import {groupColumns,sampleColumns,viewTest,fadeCopy,detailOpacity} from './sampling.js';
@@ -128,7 +129,7 @@ export const repeat={
       const columns=distantColumns(center,steps,extended,reach/R);
       const visible=view && viewTest(view);
       const [right,north]=view ? axes(view.pose).map(v=>act(v,steps)) : [];
-      const c=view && Math.cos(view.pose.pitch),s=view && Math.sin(view.pose.pitch);
+      const frame=view && productView(view.pose);
       return source=>{
         const local=seed(source),result=[],seen=new Set();
         const level=Math.round((eye[3]-source[3])/side);
@@ -143,7 +144,7 @@ export const repeat={
           const dz=R*Math.sqrt(limit*limit-arc*arc);
           for(let k=level-layers;k<=level+layers;k++) {
             const z=source[3]+k*side,h=z-eye[3];
-            if(Math.abs(h)>dz || (visible && !visible(u,c*h-s*v,s*h+c*v))) continue;
+            if(Math.abs(h)>dz || (visible && !visible(...frame.local(u,v,h)))) continue;
             const key3=id+','+k;
             if(seen.has(key3)) continue;
             seen.add(key3);

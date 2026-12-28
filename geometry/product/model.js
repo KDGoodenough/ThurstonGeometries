@@ -1,3 +1,5 @@
+import {mixRoll} from '../../core/roll.js';
+import {productView} from './view.js';
 import {sphericalOffset} from '../volume/spherical-grid.js';
 import {twoRings} from '../patterns.js';
 import {add,sub,dot,scale,norm,unit,clamp} from '../../core/vector.js';
@@ -44,14 +46,14 @@ function corner(height=10) {
 }
 
 export function localFrame(pose) {
-  const n=north(pose),c=Math.cos(pose.pitch),s=Math.sin(pose.pitch);
+  const n=north(pose),view=productView(pose);
   return {
     local(h,z) {
-      const along=dot(h,n);
-      return [dot(h,pose.right),c*z-s*along,s*z+c*along];
+      return view.local(dot(h,pose.right),dot(h,n),z);
     },
-    world([right,up,forward]) {
-      return {horizontal:mix(pose.right,right,n,c*forward-s*up),vertical:c*up+s*forward};
+    world(ray) {
+      const [x,y,vertical]=view.world(ray);
+      return {horizontal:mix(pose.right,x,n,y),vertical};
     }
   };
 }
@@ -72,7 +74,7 @@ function travel(pose,horizontal,vertical) {
   const q=unit(mix(p,c,v,s));
   const change=mix(v,c-1,p,-s);
   const right=unit(tangent(q,add(pose.right,scale(change,dot(pose.right,v)))));
-  return {position:[...q,z],right,pitch:pose.pitch};
+  return {...pose,position:[...q,z],right};
 }
 function move(pose,{right=0,forward=0,lift=0}) {
   const {horizontal,vertical}=localFrame(pose).world([right,0,forward]);
@@ -107,11 +109,9 @@ function gridHit(pose,direction) {
   return p;
 }
 function focus(pose,p) {
-  let image=images(pose,p)[0];
-  if(!image || image.distance<.05) {
-    pose=move(pose,{right:1.5});
-    image=images(pose,p)[0];
-  }
+  const image=images(pose,p)[0];
+  // At the antipode, step along the sphere even if screen-right is vertical.
+  if(!image || image.distance<.05) pose=travel(pose,scale(pose.right,1.5),0);
   const h=horizontalLog(pose.position,p);
   const x=dot(h,pose.right),y=dot(h,north(pose));
   const pitch=Math.atan2(p[3]-pose.position[3],norm(h));
@@ -124,7 +124,8 @@ function interpolate(a,b,t) {
   const height=b.position[3]-a.position[3];
   const end=travel(a,delta,height);
   const yaw=Math.atan2(-dot(b.right,north(end)),dot(b.right,end.right));
-  return turn(travel(a,scale(delta,t),height*t),yaw*t,(b.pitch-a.pitch)*t);
+  const pose=turn(travel(a,scale(delta,t),height*t),yaw*t,(b.pitch-a.pitch)*t);
+  return {...pose,roll:mixRoll(a,b,t)};
 }
 
 // Align both squares with matching grid vertices on the +Y cube face.
