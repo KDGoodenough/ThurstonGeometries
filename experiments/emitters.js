@@ -62,17 +62,19 @@ function liftAxes(p) {
 // A ray is integrated only once at each radius. Each source transports
 // the result through its cell isometry. Projectors return local view
 // vectors up to positive scale, as required by the shared pinhole lens.
-export function emitter(model,source) {
+export function emitter(model,source,rule) {
   const R=model.R;
   if(model.k) {
     const sphere=model.k===1;
+    const axes=sphere && rule?.waveAxes ? rule.waveAxes(source,sphericalAxes(source)) :
+      sphere ? sphericalAxes : hyperbolicAxes;
     return {
       ray([x,y,z],r) {
         const a=r/R,s=sphere ? Math.sin(a) : Math.sinh(a);
         return [s*x,s*y,s*z,sphere ? Math.cos(a) : Math.cosh(a)];
       },
       at(p) {
-        const [u,v,w]=sphere ? sphericalAxes(p) : hyperbolicAxes(p);
+        const [u,v,w]=axes(p);
         return ([x,y,z,h])=>p.map((a,i)=>a*h+u[i]*x+v[i]*y+w[i]*z);
       },
       projector:pose=>p=>model.camera(pose,p)

@@ -30,10 +30,11 @@ export function visibleMarkers(model,pose,lens,points,rule=null,depth=1) {
       // Let distant dots shrink to pinpoints instead of blanketing the grid.
       const far=Math.min(1,previousReach/distance);
       const fade=Number.isFinite(reach) ? clamp((reach-distance)/fadeWidth,0,1) : 1;
-      const opacity=fade*(.92-.28*fraction)*far**1.65*
+      const style=rule.copyStyle?.(distance);
+      const opacity=(style?.opacity ?? 1)*fade*(.92-.28*fraction)*far**1.65*
         (rule.detailOpacity?.(position) ?? 1);
       if(opacity<.02 || distance<1e-6) continue;
-      const radius=clamp(.105*lens.f/spread,2.4*far,11);
+      const radius=Math.max(1,clamp(.105*lens.f/spread,2.4*far,11)*(style?.scale ?? 1));
       copies.push({...p,point:{id:source.id,color:source.color,position,copy:true,address:pose.address},
                    distance,radius,opacity,long});
     }

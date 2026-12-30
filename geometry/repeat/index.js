@@ -1,7 +1,5 @@
-import {spherical} from '../curved/model.js';
 import {frame} from '../euclidean/model.js';
 import {side} from '../volume/flat.js';
-import {sphereFrame} from '../volume/quadric.js';
 import {SIDE,product} from '../product/model.js';
 import {hyperbolicRepeat} from './hyperbolic.js';
 
@@ -40,30 +38,6 @@ export const flatRepeat={
       }
       return result;
     };
-  }
-};
-
-// Left multiplication of w + xi + yj + zk by ±1, ±i, ±j, ±k. It permutes
-// the eight signed coordinate axes, which are the centers of the S³ cells.
-const inFrame=(position,out=false)=>sphereFrame({position,frame:[]},out).position;
-export function sphericalOrbit(p) {
-  const [x,y,z,w]=inFrame(p);
-  const half=[[x,y,z,w],[w,-z,y,-x],[z,w,-x,-y],[-y,x,w,-z]];
-  return half.flatMap(q=>[inFrame(q,true),inFrame(q.map(x=>-x),true)]);
-}
-export const sphericalRepeat={
-  explanation:'The eight spherical cubes are related by rotations of the 3-sphere. Each point has seven copies. The long path to a dot lines up with a shorter path to its opposite copy, so Repeat shows the shorter path.',
-  reach:Infinity,shortOnly:true,
-  tip:'Seven copies per point · Look around to find them',
-  isSource:(p,q)=>p.every((v,i)=>Math.abs(v-q[i])<1e-9),
-  // S³ already fits into its full diameter at the standard setting.
-  // Let the fade distance tend smoothly to infinity there.
-  range:(depth=1)=>depth<1 ? .24*Math.PI*spherical.R/(1-depth) : Infinity,
-  prepare(eye,depth=1) {
-    const reach=this.range(depth);
-    if(reach>=Math.PI*spherical.R) return sphericalOrbit;
-    const cutoff=Math.cos(reach/spherical.R);
-    return p=>sphericalOrbit(p).filter(q=>spherical.inner(eye,q)>=cutoff);
   }
 };
 

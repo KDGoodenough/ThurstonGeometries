@@ -1,5 +1,7 @@
 import {sphericalDivisions,verticalDivisions} from './geometry/volume/spherical-grid.js';
-import {geometries} from './geometry/index.js';
+import {geometries as registry} from './geometry/index.js';
+import {defaultTiling,tilings,sphericalTiling} from './geometry/spherical/grids.js';
+import {bindTilings} from './ui/spherical.js';
 import {readRoute,writeRoute,supportsSurface,SHOW_HOLONOMY} from './core/views.js';
 import {createLab} from './experiments/lab.js';
 import {radiusFor} from './geometry/depth.js';
@@ -17,8 +19,20 @@ import {
   panel, toast, renderList, cameraReadout, formatPoint
 } from './ui/controls.js';
 
+// Keep the selected grid while visiting other geometries. A direct
+// spherical link can name a different tiling in its fourth component.
+const geometries={...registry};
 const route=()=>readRoute(location.hash,geometries);
+function linkedTiling() {
+  const n=Number(location.hash.split('/')[3]);
+  return tilings.some(v=>v.n===n) ? n : defaultTiling;
+}
+function setTiling(n) {
+  geometries.spherical=n===defaultTiling ? registry.spherical :
+    {...registry.spherical,...sphericalTiling(n)};
+}
 let {active,volume,repeating}=route();
+if(active==='spherical') setTiling(linkedTiling());
 let horizontal=false;
 const cells=()=>geometries[active].cells;
 const alternate=()=>Boolean(volume && cells().alternateCount && horizontal);
@@ -27,7 +41,7 @@ const comparisonPose=()=>volume ? (cells().edge ? cells().edge(alternate()) : ce
 let {model,environment}=geometries[active];
 let cornerView=false, priorCamera=null;
 const cameras=new Map();
-const defaults={grid:true,details:true,guides:true,labels:true,position:true,fov:62,speed:4,viewDepth:Number($('viewDepth').max)};
+const defaults={grid:true,cubeGuide:false,details:true,guides:true,labels:true,position:true,fov:62,speed:4,viewDepth:Number($('viewDepth').max)};
 const settings={...defaults};
 const viewport=new Viewport(model,environment,$('world'),$('backdrop'),$('gizmo'),$('film'));
 const home=()=>model.home(innerWidth/innerHeight);
@@ -187,13 +201,15 @@ function updateDepth() {
   const slider=$('viewDepth');
   const reach=radiusFor(geometries[active].repeat,settings.viewDepth);
   const n=sphericalDivisions(settings.viewDepth);
-  const value=Number.isFinite(reach) ? reach.toFixed(1)+' units' : n===1 ? 'All 8 cells' : (8*n**3).toLocaleString('en-US')+' subcells';
+  const subdivided=active==='spherical' && cells().subdivided && settings.cubeGuide;
+  const value=Number.isFinite(reach) ? reach.toFixed(1)+' units' :
+    'All '+cells().n.toLocaleString('en-US')+' cells';
   document.querySelector('output[for=viewDepth]').value=value;
   slider.setAttribute('aria-valuetext',value);
   let hint='Range for repeated dots. Lower depth for smoother movement.';
   if(active==='spherical') {
-    hint=n===1 ? 'Spherical space is finite. Increase depth to subdivide its eight cubes.'
-      : 'Each spherical cube is divided into '+n+' × '+n+' × '+n+' smaller cells. Dots still repeat in the eight original cubes.';
+    hint=subdivided ? 'Each cube has '+n+' × '+n+' × '+n+' subdivisions. Repeat and On face use the original cubes.'
+      : 'Spherical space is finite. Maximum depth shows the entire tiling. Lower it to fade distant edges and copies.';
   } else if(active==='product') {
     hint=n===1 ? 'Increase depth to divide each spherical prism into smaller cells.'
       : 'Each nearby prism is divided into '+n+' × '+n+' × '+verticalDivisions(settings.viewDepth)+' smaller cells. Dots still repeat in the original prisms.';
@@ -218,7 +234,7 @@ function syncRepeat() {
   redraw=true;
 }
 function saveRoute() {
-  const hash=writeRoute(active,volume,repeating);
+  const hash=writeRoute(active,volume,repeating,geometries.spherical.cells.n);
   if(hash!==location.hash) {
     try { history.replaceState(null,'',hash); } catch { /* Local files may restrict this. */ }
   }
@@ -266,7 +282,8 @@ function switchSpace(next) {
   $('tiling').title=legacy?'Switch to the 3D tiling':'Show or hide cell edges (G)';
   $('guides').parentElement.hidden=volume;
   $('gridType').textContent=volume?'Cell edges':'Reference grid';
-  $('detailType').textContent=volume?'Face subdivisions':'Grid subdivisions';
+  syncTilings(info.cells,volume && active==='spherical');
+  updateDetailLabel();
   $('onGrid').lastElementChild.textContent=volume?'On face':'On grid';
   $('gridInfo').textContent=volume?'Place on the first cell face':'Click the grid to place a point';
   updateCorner(cornerView);
@@ -291,6 +308,29 @@ function switchSpace(next) {
   closeColors();
   panel(null);
   refresh();
+}
+
+function updateDetailLabel() {
+  const vertexMode=active==='spherical' && !(cells().subdivided && settings.cubeGuide);
+  $('detailType').textContent=vertexMode ? (cells().n===14400 ? 'Parent vertices' : 'Mark vertices')
+    : volume ? 'Face subdivisions' : 'Grid subdivisions';
+}
+function selectTiling(n) {
+  panel(null);
+  if(!settings.grid) $('grid').click();
+  if(n===cells().n) return;
+  setTiling(n);
+  ({model,environment}=geometries.spherical);
+  const preset=points.retile(model);
+  motion=pointer=selected=null;
+  if(cornerView) {
+    if(!preset && priorCamera) priorCamera.atHome=false;
+    pose=comparisonPose();
+  } else if(atHome && preset) pose=home();
+  else atHome=false;
+  Object.assign(viewport,{model,environment});
+  switchSpace('spherical');
+  saveRoute();
 }
 
 function selectSpace(next,tiling=volume) {
@@ -360,6 +400,7 @@ prepareIcons();
 for(const el of document.querySelectorAll('[data-holonomy]')) el.hidden=!SHOW_HOLONOMY;
 const lab=createLab({focus,toggleRepeat,redraw:()=>{redraw=true;}});
 bindPanels();
+const syncTilings=bindTilings(selectTiling);
 for(const [index,[id,info]] of Object.entries(geometries).entries()) {
   const button=document.createElement('button');
   button.className='space-option';
@@ -384,11 +425,17 @@ $('tiling').onclick=()=>{
 window.addEventListener('hashchange',()=>{
   const next=route();
   repeating=next.repeating;
+  if(next.active==='spherical' && linkedTiling()!==geometries.spherical.cells.n) {
+    if(active==='spherical') return selectTiling(linkedTiling());
+    setTiling(linkedTiling());
+  }
   selectSpace(next.active,next.volume);
 });
 bindColors(color,c=>{color=c;redraw=true;});
 const syncSettings=bindSettings(settings,defaults,key=>{
   if(key==='fov' || key==='defaults') resize();
+  updateDetailLabel();
+  $('cubeGuide').disabled=!settings.grid;
   updateDepth();
   if(!settings.grid && onGrid) toggleGrid();
   if(!settings.grid && cornerView) updateCorner(false);

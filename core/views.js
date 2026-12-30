@@ -9,6 +9,7 @@ export function readRoute(hash,registry) {
   const active=Object.hasOwn(registry,id) ? id : 'hyperbolic';
   return {active,volume:layer!=='surface' || !supportsSurface(registry[active]),repeating:flag!=='single'};
 }
-export function writeRoute(active,volume,repeating) {
-  return '#'+active+(volume ? '/tiling' : '/surface')+(repeating?'/repeat':'/single');
+export function writeRoute(active,volume,repeating,tiling) {
+  return '#'+active+(volume ? '/tiling' : '/surface')+(repeating?'/repeat':'/single')+
+    (active==='spherical' && tiling ? '/'+tiling : '');
 }

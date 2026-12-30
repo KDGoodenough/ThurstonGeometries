@@ -665,3 +665,31 @@ body:has(#experiment:not([hidden])) #dock>:is(.bar,#color,#undo,#redo) {display:
   .intro-actions button {font-size:.875rem;gap:5px}
   .intro-actions .primary {padding-inline:12px}
 }
+
+/* Split the spherical grid visibility control from the tiling picker. */
+#layers:has(#gridBtn:not([hidden])) #tiling {padding:0;width:34px}
+#layers #gridBtn {color:#ebdeff;gap:4px;padding-inline:7px}
+#layers #gridBtn .icon {width:15px;height:15px}
+#gridBtn[aria-expanded=true] .icon {transform:rotate(180deg)}
+#sphereGrids {left:50%;right:auto;transform:translateX(-50%);width:min(374px,100vw - 24px);padding:16px}
+#sphereGrids .panel-title {margin:0 3px 6px}
+#sphereGrids .space-option {padding:8px;gap:11px}
+#sphereGrids .space-option[aria-pressed=true] {background:#ae91ff20}
+#sphereGrids .space-symbol {background:#bd9dff18;color:#cdb4ff}
+#sphereGrids .space-symbol svg {width:29px;height:29px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+#sphereGrids .space-option small {margin-top:0}
+#sphereGrids p {margin:7px 4px 0;padding-top:12px;border-top:1px solid var(--line);font-size:.875rem}
+#sphereGrids .space-option:last-child {margin-top:6px;border-top:1px solid var(--line)}
+@media(max-width:680px) {
+  #sphereGrids {top:max(122px,calc(107px + env(safe-area-inset-top)));max-height:calc(100dvh - 138px - env(safe-area-inset-top))}
+  #sphereGrids .space-option {padding:6px}
+  #layers:has(#gridBtn:not([hidden])) #tiling {width:29px}
+}
+@media(max-width:380px),(max-width:760px) and (min-width:681px) {
+  #layers:has(#gridBtn:not([hidden])) #repeat .icon {display:none}
+  #sphereGrids {padding:12px}
+  #sphereGrids .space-option {gap:8px}
+}
+@media(max-height:550px) and (min-width:560px) {
+  #sphereGrids {top:55px;max-height:calc(100dvh - 66px)}
+}

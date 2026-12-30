@@ -45,7 +45,7 @@ function paint(ctx,points,color,opacity,size,primary) {
 export function wave({model,repeat:rule},source,count,address) {
   if(!Number.isInteger(count) || count<1) throw new RangeError('Choose a positive particle count.');
   const point={position:source,address};
-  const space=emitter(model,source),initial=space.at(source);
+  const space=emitter(model,source,rule),initial=space.at(source);
   let local=source,origin=initial;
   const vectors=directions(count);
   const maxRadius=model.k===1 ? 2*Math.PI*model.R : Math.min(64,(model.range ?? Infinity)-3);
@@ -53,7 +53,9 @@ export function wave({model,repeat:rule},source,count,address) {
 
   // Originals always get every ray. The additional particle budget is
   // shared across nearby copies, favoring sources nearer the observer.
-  const budget=({'sol-v1':3200,'nil-v1':4800,'sl2-cover-v1':4200,'spherical-v1':7*count})[model.id] ?? 13000;
+  const budget=model.k===1 ? Math.min(9000,(rule.n-1)*count) :
+    ({'sol-v1':3200,'nil-v1':4800,'sl2-cover-v1':4200})[model.id] ?? 13000;
+  const transforms=new WeakMap();
   function copies(pose,depth) {
     if(pose.position===previousEye && depth===previousDepth) return centers;
     const reach=radiusFor(rule,depth);
@@ -62,8 +64,10 @@ export function wave({model,repeat:rule},source,count,address) {
     let weight=0;
     for(const p of nearby) {
       if(local && rule.isSource(local,p)) continue;
-      const distance=model.images(pose,p)[0]?.distance ?? (model.samePoint(pose.position,p) ? 0 : reach);
-      const f=Number.isFinite(reach) ? distance/reach : 0;
+      const distance=model.k===1
+        ? model.R*Math.acos(Math.max(-1,Math.min(1,model.inner(pose.position,p))))
+        : model.images(pose,p)[0]?.distance ?? (model.samePoint(pose.position,p) ? 0 : reach);
+      const f=Number.isFinite(reach) ? distance/reach : model.k===1 ? distance/(1.2*Math.PI*model.R) : 0;
       if(f>=.98) continue;
       const w=(1-f)**2;
       weight+=w;
@@ -71,14 +75,18 @@ export function wave({model,repeat:rule},source,count,address) {
     }
     // Give the nearest emitters priority. Distributing the budget over
     // thousands of remote cells would round most of them to zero rays.
-    if(depth>2 && centers.length>640) {
+    if((depth>2 || rule.n) && centers.length>640) {
       centers.sort((a,b)=>a.f-b.f);
       centers.length=640;
       weight=centers.reduce((sum,c)=>sum+c.w,0);
     }
     for(const c of centers) {
       c.n=Math.min(count,Math.round(c.w*budget/weight));
-      if(c.n) c.emit=space.at(c.p);
+      if(!c.n) continue;
+      if(model.k===1) {
+        if(!transforms.has(c.p)) transforms.set(c.p,space.at(c.p));
+        c.emit=transforms.get(c.p);
+      } else c.emit=space.at(c.p);
     }
     previousEye=pose.position;
     previousDepth=depth;
@@ -114,8 +122,8 @@ export function wave({model,repeat:rule},source,count,address) {
         if(heads) heads.push(v);
         if(!v) continue;
         // The spherical long ray is the reverse of the short one. With
-        // repeats its image coincides with the antipodal source's wave.
-        if(model.k===1 && !repeat && v[2]<0) {
+        // antipodal repeats its image coincides with the opposite wave.
+        if(model.k===1 && (!repeat || !rule.shortOnly) && v[2]<0) {
           const p=lens.project([-v[0],-v[1],-v[2]]);
           if(p && lens.contains(p,4)) layers[2].push(p.x,p.y);
         }
@@ -129,7 +137,7 @@ export function wave({model,repeat:rule},source,count,address) {
     }
     ctx.save();
     if(heads?.length) {
-      trails??=trailRenderer(space,vectors,origin,model);
+      trails??=trailRenderer(space,vectors,origin,model,rule.shortOnly);
       trails(ctx,lens,pose,echoes,radius,trailLength,heads,project,color);
     }
     for(let i=0;i<4;i++) paint(ctx,layers[i],color,.12+i*.105,1+i*.16,false);

@@ -19,7 +19,7 @@ export class Points {
     this.key = 'geometries.current-points.v2';
     this.undoStack = [];
     this.redoStack = [];
-    this.examples = () => model.examples.map((p,id) => ({...p,id}));
+    this.examples = () => this.model.examples.map((p,id) => ({...p,id}));
     this.items = this.examples();
     this.persistent = Boolean(storage);
     if (fresh) { this.save(); return; }
@@ -36,6 +36,20 @@ export class Points {
   }
   switchTo(model) {
     return model===this.model ? this : new Points(model,this.colors,this.storage,true);
+  }
+  // A new tiling of the same space keeps user edits and their history.
+  // An untouched example scene can use the new cell's own starting points.
+  retile(model) {
+    if(model.id!==this.model.id) throw new RangeError('Expected the same space');
+    const original=this.model.examples;
+    const preset=this.items.length===original.length && this.items.every((p,i)=>
+      p.id===i && p.color===original[i].color && model.samePoint(p.position,original[i].position));
+    this.model=model;
+    if(preset) {
+      this.items=this.examples();
+      this.save();
+    }
+    return preset;
   }
   valid(p) {
     return p && Number.isSafeInteger(p.id) && p.id >= 0 && this.model.pointValid(p.position)

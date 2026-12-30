@@ -5,11 +5,12 @@ import { spherical, hyperbolic } from './curved/model.js';
 import { curvedEnvironment } from './curved/environment.js';
 
 import {flatCells} from './volume/flat.js';
-import {hyperbolicCells,sphericalCells} from './volume/quadric.js';
+import {hyperbolicCells} from './volume/quadric.js';
+import {sphericalTiling} from './spherical/grids.js';
 import {product} from './product/model.js';
 import {productEnvironment,productCells} from './product/environment.js';
 
-import {flatRepeat,sphericalRepeat,hyperbolicRepeat,prismRepeat} from './repeat/index.js';
+import {flatRepeat,hyperbolicRepeat,prismRepeat} from './repeat/index.js';
 
 import {h2r} from './h2r/index.js';
 import {nil} from './nil/index.js';
@@ -33,7 +34,7 @@ export const geometries = {
     coordinates:'X and Y locate the foot on the plane. Z is signed height.'
   },
   spherical: {
-    repeat:sphericalRepeat, model:spherical, cells:sphericalCells, environment:curvedEnvironment(spherical), symbol:'S³',
+    ...sphericalTiling(), environment:curvedEnvironment(spherical), symbol:'S³',
     surface:'Great sphere', count:3, angle:120,
     description:'The grid covers a great sphere inside S³. Projecting the six faces of a cube onto it gives three squares per corner. A straight flight returns to its start after 20π units. Press T to see the same points along the longer path, marked with a dotted ring.',
     movement:'At your location or exactly opposite it, a point has no unique direction. Select its row in Points to step back and see it.',

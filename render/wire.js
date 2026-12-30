@@ -102,7 +102,8 @@ export function paintVolume(ctx,pose,lens,cells,settings,compare) {
   paintSpace(ctx,lens,cells.tint);
   if(!settings.grid) return;
   const wire=wireframe(ctx,lens,cells.tint);
-  cells.draw(pose,wire,settings.details,settings.viewDepth);
+  if(settings.cubeGuide && cells.subdivided) cells.subdivided(pose,wire,settings.details,settings.viewDepth);
+  else cells.draw(pose,wire,settings.details,settings.viewDepth);
   wire.paint();
   if(compare) {
     ctx.fillStyle='#060b1e63';

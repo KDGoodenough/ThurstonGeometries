@@ -23,7 +23,8 @@
     <button class="space-name" id="spaceBtn" data-panel="spaces" aria-expanded="false" aria-controls="spaces" title="Choose geometry (1–8)"><span id="geometry">Hyperbolic space</span><span data-icon="chevron"></span></button>
     <div id="layers" class="glass" role="group" aria-label="Display layers">
       <button id="surface" hidden data-icon="surface" aria-pressed="false" title="Reference surface (G)">Surface</button>
-      <button id="tiling" data-icon="cube" aria-pressed="true" title="Show or hide cell edges (G)">3D tiling</button>
+      <button id="tiling" data-icon="cube" aria-pressed="true" title="Show or hide cell edges (G)" aria-label="Show or hide cell edges"><span id="tilingText">3D tiling</span></button>
+      <button id="gridBtn" data-panel="sphereGrids" aria-expanded="false" aria-controls="sphereGrids" title="Choose spherical tiling" hidden><span id="gridLabel"></span><span data-icon="chevron"></span></button>
       <span class="bar" id="repeatBar"></span>
       <button id="repeat" data-icon="repeat" aria-pressed="true" aria-label="Repeat points in cells" title="Repeat points in cells (F)">Repeat</button>
     </div>
@@ -44,6 +45,11 @@
       <label class="row corner-label"><span><span id="cornerName">Corner view</span> <kbd>C</kbd></span><input id="corner" type="checkbox" role="switch"></label>
       <p id="compareHelp">Look along an edge to compare cells.</p>
     </div>
+  </div>
+  <div class="panel glass" id="sphereGrids" role="region" aria-label="Spherical tilings" hidden>
+    <div class="panel-title"><h2>Spherical tiling</h2><button class="icon-btn" data-close data-icon="close" aria-label="Close spherical tilings"></button></div>
+    <div id="gridOptions"></div>
+    <p>Every edge is geodesic. A great circle continues straight through each vertex.</p>
   </div>
   <div id="comparison" hidden>
     <button id="exitCorner" class="glass" data-icon="close"><span>Exit corner view</span></button>
@@ -78,6 +84,7 @@
     <div class="panel-title"><h2>View settings</h2><button class="icon-btn" data-close data-icon="close" aria-label="Close settings"></button></div>
     <label class="row"><span id="gridType">Reference grid</span> <input type="checkbox" id="grid" role="switch"></label>
     <label class="row"><span id="detailType">Grid subdivisions</span> <input type="checkbox" id="details" role="switch"></label>
+    <label class="row" id="cubeGuideRow" hidden>Original cube subdivisions <input type="checkbox" id="cubeGuide" role="switch"></label>
     <label class="row">Height guides <input type="checkbox" id="guides" role="switch"></label>
     <label class="row">Point labels <input type="checkbox" id="labels" role="switch"></label>
     <label class="row">Camera position <input type="checkbox" id="position" role="switch"></label>
@@ -256,7 +263,7 @@
           <div><dt data-icon="globe">Geometry</dt><dd>Choose a space at the top left<span class="intro-keys"> or press <span style="white-space:nowrap">1–8</span></span>. Switching spaces resets your dots.</dd></div>
           <div><dt data-icon="explore">Explore</dt><dd>Drag to look around. Movement follows your view. <span class="intro-keys">Use WASD to move, Q to go down and E to go up.</span><span class="intro-touch">Use the left stick to move, the right stick to look around and the arrow buttons to go up or down.</span></dd></div>
           <div><dt data-icon="add">Place point</dt><dd>Choose a distance, then tap or click to leave a dot. Find it again under <b>Points</b>.</dd></div>
-          <div><dt data-icon="cube">3D tiling</dt><dd>Show the edges of the shapes, called cells, that fit together to fill space.</dd></div>
+          <div><dt data-icon="cube">3D tiling</dt><dd>Show the edges of the shapes, called cells, that fit together to fill space. In spherical space, use the cell name at the top to switch tilings.</dd></div>
           <div><dt data-icon="repeat">Repeat</dt><dd>Copy your dots and waves into nearby cells.</dd></div>
           <div><dt data-icon="wave">Wavefront</dt><dd>Pick a dot to launch particles in all directions. Turn on <b>Trails</b> to see their paths.</dd></div>
           <div><dt data-icon="sliders">View settings</dt><dd>Adjust your speed, field of view and how far you can see.</dd></div>
