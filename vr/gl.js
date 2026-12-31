@@ -26,22 +26,64 @@ const sky=[
   }`
 ];
 
+// A negative kind denotes an already projected live vertex (ray,
+// particles, original dots). Otherwise apply this eye's current change of
+// frame to the worker's coordinates before the asymmetric XR projection.
+const fieldVertex=vertex+`
+uniform int kind;
+uniform mat4x3 change;
+uniform mat3 rotation;
+uniform vec3 offset;
+uniform float units;
+uniform float curvatureRadius;
+vec3 camera(vec4 v,mat3 slope) {
+  if(kind<0) return v.xyz;
+  vec3 p=v.xyz;
+  if(kind==0) p+=offset;
+  if(kind==1) {
+    p=change*v;
+    float r=length(p);
+    p*=curvatureRadius*asinh(r)/max(r,1e-12);
+  }
+  if(kind==2 || kind==3) {
+    vec3 b=change*v;
+    float r=length(b.xy);
+    float t=kind==2 ? atan(r,b.z) : asinh(r);
+    p=vec3(b.xy*(curvatureRadius*t/max(r,1e-12)),v.w+offset.z);
+  }
+  if(kind==4) p+=slope*offset;
+  return (rotation*p)/units;
+}
+`;
+
 // Expand the projected segment into a quad in pixels. Carry pixel distances
 // multiplied by clip.w to undo perspective correction in the fragment shader.
 // This keeps a stroke's width constant even for a steeply receding edge.
 const strokes=[
-  vertex+`
+  fieldVertex+`
   layout(location=0) in vec2 corner;
-  layout(location=1) in vec3 a;
-  layout(location=2) in vec3 b;
+  layout(location=1) in vec4 a;
+  layout(location=2) in vec4 b;
   layout(location=3) in vec4 tint;
   layout(location=4) in float width;
+  layout(location=5) in mat3 slopeA;
+  layout(location=8) in mat3 slopeB;
   uniform vec2 halfView;
+  uniform float clipNear;
   out vec2 xy;
   flat out vec2 extent;
   flat out vec4 color;
   void main() {
-    vec4 p=project(a), q=project(b);
+    vec3 u=camera(a,slopeA),v=camera(b,slopeB);
+    // Cached segments can cross behind the eye as the head turns.
+    // Clip before dividing by w or a single edge may cover the viewport.
+    if(max(u.z,v.z)<clipNear) {
+      gl_Position=vec4(0.,0.,2.,1.);
+      return;
+    }
+    if(u.z<clipNear) u=mix(u,v,(clipNear-u.z)/(v.z-u.z));
+    if(v.z<clipNear) v=mix(v,u,(clipNear-v.z)/(u.z-v.z));
+    vec4 p=project(u), q=project(v);
     vec2 delta=(q.xy/q.w-p.xy/p.w)*halfView;
     float len=length(delta);
     vec2 tangent=len>0.0001 ? delta/len : vec2(1.0,0.0);
@@ -72,8 +114,9 @@ const strokes=[
 // The small solid core writes depth. Its translucent halo must never
 // hide another point or an edge, so it gets a separate additive pass.
 const beads=[
-  vertex+`
-  layout(location=0) in vec3 center;
+  fieldVertex+`
+  layout(location=0) in vec4 center;
+  layout(location=3) in mat3 slope;
   layout(location=1) in vec4 tint;
   layout(location=2) in float radius;
   uniform bool halo;
@@ -84,7 +127,7 @@ const beads=[
     float r=min(radius,.5*maxPoint);
     float span=min(halo ? r*6.0 : r*2.0+2.0,maxPoint);
     gl_PointSize=span;
-    gl_Position=project(center);
+    gl_Position=project(camera(center,slope));
     color=tint;
     size=vec2(r,span);
   }`,
@@ -152,10 +195,12 @@ function link(gl,sources) {
 // to one reusable buffer per primitive. The same buffers serve either eye.
 class Batch {
   constructor(gl,sources,quad,fields,uniforms) {
+    if(fields) uniforms.push('kind','change','rotation','offset','units','curvatureRadius');
     this.program=link(gl,sources);
     this.vao=gl.createVertexArray();
     gl.bindVertexArray(this.vao);
     for(const key of ['projection',...uniforms]) this[key]=gl.getUniformLocation(this.program,key);
+    this.quad=quad;
     if(quad) {
       gl.bindBuffer(gl.ARRAY_BUFFER,quad);
       gl.enableVertexAttribArray(0);
@@ -191,6 +236,7 @@ class Batch {
     gl.uniformMatrix4fv(this.projection,false,matrix);
     gl.bindVertexArray(this.vao);
     if(!this.buffer) return;
+    gl.uniform1i(this.kind,-1);
     gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
     if(this.capacity!==this.data.length) {
       this.capacity=this.data.length;
@@ -198,14 +244,66 @@ class Batch {
     }
     gl.bufferSubData(gl.ARRAY_BUFFER,0,this.data,0,this.count*this.stride);
   }
+  // The deep grid uses a second vertex array on the same program. Keep
+  // its buffer on the GPU until new geometry arrives, across both eyes
+  // and all intervening head rotations.
+  bindField(gl,matrix,data,view,lines) {
+    gl.useProgram(this.program);
+    gl.uniformMatrix4fv(this.projection,false,matrix);
+    gl.uniform1i(this.kind,view.kind);
+    gl.uniformMatrix4x3fv(this.change,false,view.change);
+    gl.uniformMatrix3fv(this.rotation,false,view.rotation);
+    gl.uniform3fv(this.offset,view.offset);
+    gl.uniform1f(this.units,view.units);
+    gl.uniform1f(this.curvatureRadius,view.radius);
+    if(data!==this.cached) {
+      this.cached=data;
+      const fields=layout(view.kind===4,lines);
+      const stride=fields.reduce((x,y)=>x+y);
+      this.storage??=gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER,this.storage);
+      gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+      if(this.fieldStride!==stride) {
+        this.fieldStride=stride;
+        if(this.fieldVAO) gl.deleteVertexArray(this.fieldVAO);
+        this.fieldVAO=gl.createVertexArray();
+        gl.bindVertexArray(this.fieldVAO);
+        if(lines) {
+          gl.bindBuffer(gl.ARRAY_BUFFER,this.quad);
+          gl.enableVertexAttribArray(0);
+          gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+          gl.bindBuffer(gl.ARRAY_BUFFER,this.storage);
+        }
+        let offset=0;
+        fields.forEach((size,i)=>{
+          const index=lines?i+1:i;
+          gl.enableVertexAttribArray(index);
+          gl.vertexAttribPointer(index,size,gl.FLOAT,false,stride*4,offset*4);
+          if(lines) gl.vertexAttribDivisor(index,1);
+          offset+=size;
+        });
+      }
+    }
+    gl.bindVertexArray(this.fieldVAO);
+    return data.length/this.fieldStride;
+  }
   dispose(gl) {
+    if(this.storage) gl.deleteBuffer(this.storage);
+    if(this.fieldVAO) gl.deleteVertexArray(this.fieldVAO);
     if(this.buffer) gl.deleteBuffer(this.buffer);
     gl.deleteVertexArray(this.vao);
     gl.deleteProgram(this.program);
   }
 }
+// Vertex layouts shared by the worker and the two WebGL draw calls.
+// Each endpoint uses four coordinates. Only Lie spaces need Jacobians.
+export function layout(lie,lines) {
+  const fields=lines?[4,4,4,1]:[4,4,1];
+  if(lie) fields.push(...Array(lines?6:3).fill(3));
+  return fields;
+}
 const colors=new Map();
-function style(data,i,color,alpha,size) {
+export function style(data,i,color,alpha,size) {
   let rgb=colors.get(color);
   if(!rgb) {
     const hex=parseInt(color.slice(1),16);
@@ -224,7 +322,7 @@ export class VRRenderer {
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
     try {
       this.sky=new Batch(gl,sky,this.quad,null,[]);
-      this.lines=new Batch(gl,strokes,this.quad,[3,3,4,1],['halfView']);
+      this.lines=new Batch(gl,strokes,this.quad,[3,3,4,1],['halfView','clipNear']);
       this.dots=new Batch(gl,beads,null,[3,4,1],['halo','maxPoint']);
       this.panel=new Batch(gl,panel,this.quad,null,['center','dimensions','card']);
       this.maxPoint=gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1];
@@ -248,7 +346,7 @@ export class VRRenderer {
     this.focal=height*m[5]*.5;
     this.near=-m[14]/(1-m[10]);
     this.lines.count=this.dots.count=0;
-    this.card=null;
+    this.card=this.field=null;
     gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(x,y,width,height);
@@ -293,6 +391,7 @@ export class VRRenderer {
     d[i]=x;d[i+1]=y;d[i+2]=z;
     style(d,i+3,color,alpha,radius);
   }
+  background(data,view) {this.field={data,view};}
   billboard(image,center,width,height) {
     this.card={image,center,width,height};
   }
@@ -302,20 +401,28 @@ export class VRRenderer {
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-    if(lines.count) {
-      lines.bind(gl,matrix);
+    // Draw the cached geometry first, then the live elements.
+    const passes=this.field ? [this.field,null] : [null];
+    for(const field of passes) {
+      if(field ? !field.data.lines.length : !lines.count) continue;
+      const count=field ? lines.bindField(gl,matrix,field.data.lines,field.view,true) : lines.count;
+      if(!field) lines.bind(gl,matrix);
       gl.uniform2f(lines.halfView,viewport.width/2,viewport.height/2);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,lines.count);
+      gl.uniform1f(lines.clipNear,this.near*1.0001);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,count);
     }
-    if(dots.count) {
-      dots.bind(gl,matrix);
+    for(const field of passes) {
+      if(field ? !field.data.dots.length : !dots.count) continue;
+      const count=field ? dots.bindField(gl,matrix,field.data.dots,field.view,false) : dots.count;
+      if(!field) dots.bind(gl,matrix);
       gl.uniform1f(dots.maxPoint,this.maxPoint);
       gl.uniform1i(dots.halo,0);
-      gl.drawArrays(gl.POINTS,0,dots.count);
+      gl.drawArrays(gl.POINTS,0,count);
       gl.depthMask(false);
       gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
       gl.uniform1i(dots.halo,1);
-      gl.drawArrays(gl.POINTS,0,dots.count);
+      gl.drawArrays(gl.POINTS,0,count);
+      gl.depthMask(true);
       gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     }
     gl.disable(gl.DEPTH_TEST);

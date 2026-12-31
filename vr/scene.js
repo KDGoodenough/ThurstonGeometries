@@ -4,16 +4,18 @@ import {radiusFor} from '../geometry/depth.js';
 import {palette} from '../render/palette.js';
 import {wave} from '../experiments/wave.js';
 
-// Keep the web slider unchanged. These limits apply only while rendering
-// two moving viewpoints. Even the densest spherical grid keeps its edges.
-export function depthFor({active,entry,settings}) {
-  const spherical=entry.cells.n===14400 ? 1 : entry.cells.n===600 ? 2 : 4;
-  return Math.min(settings.viewDepth,{
-    euclidean:1,hyperbolic:.9,spherical,product:.8,h2r:.8,nil:.6,sol:.6,sl2:.5
-  }[active]);
+// Inherit the page slider until a headset-only override is selected.
+export const depthFor=state=>state.vrDepth ?? state.settings.viewDepth;
+
+// The closest few cells are enough while the first deep grid is prepared
+// and when selecting the six secondary wave sources.
+export function nearDepth(state) {
+  return Math.min(depthFor(state),{
+    euclidean:1.55,hyperbolic:1,spherical:4,product:1.3,h2r:1.15,nil:.68,sol:.68,sl2:.55
+  }[state.active]);
 }
 
-function eyeLens(renderer) {
+export function eyeLens(renderer) {
   const m=renderer.matrix,f=renderer.focal;
   // Conservative bounds for the tiling traversals. The GPU uses the
   // headset's complete (usually off-center) projection for each eye.
@@ -26,13 +28,22 @@ function spherical(v,w,k) {
   return metres(v,length>1e-10 ? k*Math.atan2(length,w)/length : 0);
 }
 
+// A hyperboloid camera returns sinh(distance/R) times the unit sight
+// direction. At 110 units that would put a dot 299,371 metres away,
+// beyond the headset clipping plane. Keep direction and restore length.
+export function hyperbolicVector(v,k) {
+  const length=Math.hypot(v[0],v[1],v[2]);
+  return metres(v,length ? k*Math.asinh(length)/length : k);
+}
+
 // The desktop lens only needs directions. Recover depth before submitting
 // strokes, particles and markers to the same depth buffer. In S³, sin(d/R)
 // decreases again past a hemisphere, so use the arc length instead.
 function wireFor(renderer,entry,lens,units) {
   const {model,cells}=entry;
   const k=(model.k || model.id==='sol-v1' ? model.R : 1)/units;
-  const project=model.k===1 ? v=>spherical(v,v[3],k) : k===1 ? v=>v : v=>metres(v,k);
+  const project=model.k===1 ? v=>spherical(v,v[3],k) :
+    model.k===-1 ? v=>hyperbolicVector(v,k) : k===1 ? v=>v : v=>metres(v,k);
   return {
     lens,node(){},
     edge(a,b,alpha,detail=false,ends=true,shade) {
@@ -51,33 +62,35 @@ function wireFor(renderer,entry,lens,units) {
   };
 }
 
-function imageVector(model,im,units) {
-  return scale(im.direction,(model.k===-1?im.spread??im.distance:im.distance)/units);
+function imageVector(im,units) {
+  return scale(im.direction,im.distance/units);
 }
 
-function drawMarkers(renderer,state,eye,depth,lens,units) {
+function drawMarkers(renderer,state,eye,depth,lens,units,pass) {
   const {model,repeat}=state.entry;
-  const nearby=state.repeating && repeat.prepare(eye.position,depth,{pose:eye,lens});
+  const nearby=pass!=='originals' && state.repeating && repeat.prepare(eye.position,depth,{pose:eye,lens});
   const reach=radiusFor(repeat,depth);
+  const denseReach=radiusFor(repeat,2);
   const fadeWidth=Math.min(reach/3,repeat.fadeWidth?.(depth) ?? Infinity);
-  function draw(images,tint,copy) {
+  function draw(images,tint,copy,weight=1) {
     for(const im of images) {
-      if(im.direction[2]<=0 || (im.long && nearby && repeat.shortOnly)) continue;
+      if(im.direction[2]<=0 || (im.long && state.repeating && repeat.shortOnly)) continue;
       const distance=im.distance;
       const style=copy && repeat.copyStyle?.(distance);
       const fade=copy && Number.isFinite(reach)?clamp((reach-distance)/fadeWidth,0,1):1;
-      const alpha=copy ? .84*fade*(style?.opacity ?? 1):1;
+      const far=copy ? Math.min(1,denseReach/distance) : 1;
+      const alpha=copy ? .84*fade*weight*far**1.65*(style?.opacity ?? 1):1;
       if(alpha<.025) continue;
       const angular=(copy ? .098 : .153)/(im.spread ?? distance);
-      const size=clamp(angular*(style?.scale ?? 1),copy ? .0024 : .005,.04);
-      renderer.dot(imageVector(model,im,units),tint,im.long ? .5*alpha : alpha,Math.max(1.5,size*lens.f));
+      const size=clamp(angular*(style?.scale ?? 1),copy ? .0024*far : .005,.04);
+      renderer.dot(imageVector(im,units),tint,im.long ? .5*alpha : alpha,Math.max(1,size*lens.f));
     }
   }
   for(const point of state.points) {
     const p=locate(model,point,eye.address),tint=palette[point.color].base;
-    draw(markerImages(model,eye,point,p),tint,false);
+    if(pass!=='copies') draw(markerImages(model,eye,point,p),tint,false);
     if(nearby) for(const q of nearby(point.position)) {
-      if(!p || !repeat.isSource(p,q)) draw(model.images(eye,q),tint,true);
+      if(!p || !repeat.isSource(p,q)) draw(model.images(eye,q),tint,true,repeat.detailOpacity?.(q));
     }
   }
 }
@@ -130,7 +143,7 @@ function drawRay(renderer,model,eye,ray,units,tint) {
   let prev;
   for(const p of ray.samples) {
     const im=model.images(eye,p)[0];
-    const v=im && imageVector(model,im,units);
+    const v=im && imageVector(im,units);
     if(prev && v) renderer.line(prev,v,'#c4f9ff',.46,1.65);
     prev=v;
   }
@@ -165,7 +178,7 @@ export class Pulse {
       this.current=null;
       this.centers=[];
       if(state.repeating) {
-        const copies=repeat.prepare(head.position,depthFor(state))(this.point.position);
+        const copies=repeat.prepare(head.position,nearDepth(state))(this.point.position);
         const ranked=[];
         for(const q of copies) {
           if(p && repeat.isSource(p,q)) continue;
@@ -195,7 +208,8 @@ export class Pulse {
     function vector(p) {
       const v=project(p);
       if(!v) return null;
-      return model.k===1?spherical(v,model.inner(eye.position,p),k):metres(v,k);
+      return model.k===1 ? spherical(v,model.inner(eye.position,p),k) :
+        model.k===-1 ? hyperbolicVector(v,k) : metres(v,k);
     }
     const {dots,primary}=this.current;
     const stride=Math.ceil(this.n/64);
@@ -220,11 +234,18 @@ export class Pulse {
   }
 }
 
-export function drawEye(renderer,state,eye,units,ray,pulse) {
-  const depth=depthFor(state),lens=eyeLens(renderer);
-  const {model,cells}=state.entry;
-  if(state.settings.grid) cells.draw(eye,wireFor(renderer,state.entry,lens,units),false,depth);
-  drawMarkers(renderer,state,eye,depth,lens,units);
-  pulse?.draw(renderer,model,eye,units);
-  if(ray) drawRay(renderer,model,eye,ray,units,palette[state.color].base);
+export function drawField(renderer,state,eye,units,depth,lens,pass='all') {
+  if(pass!=='originals' && state.settings.grid) {
+    state.entry.cells.draw(eye,wireFor(renderer,state.entry,lens,units),false,depth);
+  }
+  drawMarkers(renderer,state,eye,depth,lens,units,pass);
+}
+
+export function drawEye(renderer,state,eye,units,ray,pulse,background) {
+  const lens=eyeLens(renderer);
+  const cached=background?.draw(renderer,state,eye,units);
+  const depth=background && !cached ? nearDepth(state) : depthFor(state);
+  drawField(renderer,state,eye,units,depth,lens,cached?'originals':'all');
+  pulse?.draw(renderer,state.entry.model,eye,units);
+  if(ray) drawRay(renderer,state.entry.model,eye,ray,units,palette[state.color].base);
 }

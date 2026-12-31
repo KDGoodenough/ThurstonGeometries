@@ -1,12 +1,13 @@
 import {tilings} from '../geometry/spherical/grids.js';
+import {radiusFor} from '../geometry/depth.js';
 import {palette} from '../render/palette.js';
 
 const instructions=[
   ['Left stick','Fly forward, back or sideways'],
-  ['Right stick','Up or down · flick sideways to turn'],
+  ['Right stick','Lift up/down · hold sideways to turn'],
   ['Right trigger','Place a dot at the tip of the ray'],
   ['Left trigger','Send a wave where you point'],
-  ['A  /  B','Repeat dots  /  open menu'],
+  ['A  /  B','Repeat dots  /  geometry menu'],
   ['X  /  Y','Undo edit  /  reset view']
 ];
 
@@ -15,7 +16,11 @@ export function rows(state,scale) {
   const {active,entry,settings,repeating,onGrid,distance,color,trails}=state;
   const options=[['space','Geometry',entry.model.name]];
   if(active==='spherical') options.push(['tiling','Spherical grid',tilings.find(t=>t.n===entry.cells.n).label]);
+  const depth=state.vrDepth ?? settings.viewDepth;
+  const range=radiusFor(entry.repeat,depth);
+  const reach=Number.isFinite(range) ? +range.toFixed(1)+' units'+(depth===4?' · Max':'') : 'All cells';
   return options.concat([
+    ['depth','View depth',reach],
     ['scale','World scale',scale+(scale===1?' unit':' units')+' per metre'],
     ['grid','Cell edges',on(settings.grid)],
     ['repeat','Repeat points',on(repeating)],
@@ -67,18 +72,19 @@ function paint(mode,items,index,message) {
       text(key,209,y,37,mint,600,'center');
       text(label,391,y,39);
     });
-    text('Point with the right controller. Aim at a dot to start a wave there.',600,769,32,muted,450,'center');
+    text('Change geometry with B, then move the left stick sideways.',600,769,32,muted,450,'center');
     box(300,811,600,74,22,mint);
     text('Press A or a trigger to start',600,849,38,'#062a34',650,'center');
   } else {
     items.forEach(([,label,value],i)=>{
-      const y=225+i*73,chosen=i===index;
-      if(chosen) box(43,y-34,1114,68,16,'#1c454f','#5bcebd');
+      const y=216+i*68,chosen=i===index;
+      if(chosen) box(43,y-32,1114,64,16,'#1c454f','#5bcebd');
       text(label,76,y,39,chosen?mint:ink,chosen?650:500);
       text(value? (chosen?'‹   '+value+'   ›':value):'Select',1120,y,38,chosen?mint:muted,550,'right');
     });
     const hints={
-      space:'Changing geometry restores its example dots.',
+      space:'Move left or right to switch spaces and reset dots.',
+      depth:'Applies only in VR. Lower depth draws fewer cells.',
       scale:'A higher value makes the cells feel smaller.',
       trails:'Short trails show the paths behind moving particles.',
       distance:'The ray ends where the dot will be placed.'

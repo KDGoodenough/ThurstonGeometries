@@ -14,7 +14,6 @@ export class Controls {
     this.held=new WeakMap();
     this.ready=false;
     this.inMenu=false;
-    this.turnReady=false;
     this.menuReady=false;
   }
   read(sources,mode,seconds,speed) {
@@ -42,11 +41,9 @@ export class Controls {
     if(editing!==this.inMenu) this.ready=false;
     this.inMenu=editing;
     if(Math.hypot(x,y,u,v)<.2) this.ready=true;
-    if(Math.abs(u)<.23) this.turnReady=true;
     if(Math.max(Math.abs(x),Math.abs(y))<.22) this.menuReady=true;
     if(!this.ready) return result;
     if(editing) {
-      this.turnReady=false;
       if(mode==='menu' && this.menuReady && Math.max(Math.abs(x),Math.abs(y))>.48) {
         this.menuReady=false;
         if(Math.abs(y)>=Math.abs(x)) result.step=Math.sign(y);
@@ -54,14 +51,14 @@ export class Controls {
       }
       return result;
     }
-    // A horizontal flick is a single 30° turn, never continuous roll.
-    const vertical=Math.abs(v)>Math.abs(u);
-    if(!vertical && Math.abs(u)>.61 && this.turnReady) {
-      motion.yaw=Math.sign(u)*Math.PI/6;
-      this.turnReady=false;
-    }
-    const lift=vertical ? -v : 0;
-    const distance=Math.min(.05,Math.max(0,seconds))*speed/Math.max(1,Math.hypot(x,y,lift));
-    return Object.assign(result,{motion:{...motion,right:x*distance,forward:-y*distance,lift:lift*distance}});
+    // A full horizontal deflection turns 60 degrees per second. A small
+    // cone around each axis filters accidental lift while turning (and
+    // vice versa) without switching abruptly on a diagonal.
+    const dt=Math.min(.05,Math.max(0,seconds));
+    const yaw=Math.sign(u)*Math.max(0,Math.abs(u)-.22*Math.abs(v))*Math.PI/3*dt;
+    const lift=-Math.sign(v)*Math.max(0,Math.abs(v)-.22*Math.abs(u));
+    const distance=dt*speed/Math.max(1,Math.hypot(x,y,lift));
+    result.motion={yaw:yaw || 0,right:x*distance,forward:-y*distance,lift:lift*distance || 0};
+    return result;
   }
 }

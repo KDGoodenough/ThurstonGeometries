@@ -1,6 +1,7 @@
 import {hyperbolicMesh} from '../geometry/volume/quadric.js';
 import {Tracking} from './tracking.js';
 import {VRRenderer} from './gl.js';
+import {Background} from './background.js';
 import {Controls} from './controls.js';
 import {Menu,rows} from './menu.js';
 import {aimRay,drawEye,Pulse,waveSource} from './scene.js';
@@ -25,13 +26,13 @@ async function surface(session) {
 
 // Only this boundary knows about the WebXR session. The explorer owns all
 // point history, model selection and view settings, including during VR.
-export function bindVR(button,app,{xr=navigator.xr,createSurface=surface,createMenu=()=>new Menu()}={}) {
+export function bindVR(button,app,{xr=navigator.xr,createSurface=surface,createMenu=()=>new Menu(),createBackground=()=>new Background()}={}) {
   let busy=false;
   async function check() {
     try {button.hidden=!(await xr?.isSessionSupported('immersive-vr'));}
     catch {button.hidden=true;}
-    // The full-depth desktop grid and the compact immersive grid have
-    // different mesh caches. Build the latter before the first XR frame.
+    // Preload the nearby mesh for the first XR frames while the
+    // worker computes the full hyperbolic grid.
     if(!button.hidden) globalThis.requestIdleCallback?.(()=>{if(!busy) hyperbolicMesh();});
   }
   xr?.addEventListener('devicechange',check);
@@ -42,7 +43,8 @@ export function bindVR(button,app,{xr=navigator.xr,createSurface=surface,createM
     button.disabled=busy=true;
     let session,output,reference,tracking,menu,last,pulse,ended=false,closing=false;
     const controls=new Controls();
-    let pending=null,scale=1;
+    let pending=null,scale=1,vrDepth,background;
+    const read=()=>({...app.read(),vrDepth});
     function cleanup() {
       if(ended) return;
       ended=true;
@@ -50,6 +52,7 @@ export function bindVR(button,app,{xr=navigator.xr,createSurface=surface,createM
       session?.removeEventListener('visibilitychange',recenter);
       session?.removeEventListener('selectstart',select);
       output?.canvas.removeEventListener('webglcontextlost',lost);
+      background?.dispose();
       output?.renderer.dispose();
       if(tracking) app.end(tracking.head);
       button.disabled=busy=false;
@@ -81,6 +84,7 @@ export function bindVR(button,app,{xr=navigator.xr,createSurface=surface,createM
       if(!source.gamepad || source.hand) pending=source;
     }
     function resetTracking(state) {
+      background.reset();
       tracking=new Tracking(state.entry.model,state.pose,scale);
       pulse=null;
     }
@@ -90,6 +94,13 @@ export function bindVR(button,app,{xr=navigator.xr,createSurface=surface,createM
       switch(name) {
         case 'exit': exit();break;
         case 'help': menu.mode='help';break;
+        case 'depth': {
+          const values=[.6,1,1.5,2,2.5,3,3.5,4];
+          const current=vrDepth ?? state.settings.viewDepth;
+          if(!values.includes(current)) {values.push(current);values.sort((a,b)=>a-b);}
+          vrDepth=cycle(values,current,step);
+          break;
+        }
         case 'scale':
           scale=cycle([.5,1,2,4],scale,step);
           tracking.scale=scale;
@@ -131,7 +142,7 @@ export function bindVR(button,app,{xr=navigator.xr,createSurface=surface,createM
       const head=viewer.transform.matrix;
       const dt=last===undefined ? 0 : Math.min(.05,Math.max(0,(now-last)/1000));
       last=now;
-      let state=app.read();
+      let state=read();
       if(state.entry.model!==tracking.model) resetTracking(state);
       const input=controls.read(session.inputSources,menu.mode,dt,Math.min(1.8*scale,state.settings.speed));
       const {keys,step,change,motion}=input;
@@ -157,7 +168,7 @@ export function bindVR(button,app,{xr=navigator.xr,createSurface=surface,createM
       }
       if(closing || ended) return;
       if(!tracking.previous) tracking.update(head);
-      state=app.read();
+      state=read();
       let ray=null;
       if(!editing && input.aim?.targetRaySpace) {
         const aim=frame.getPose(input.aim.targetRaySpace,reference);
@@ -167,7 +178,7 @@ export function bindVR(button,app,{xr=navigator.xr,createSurface=surface,createM
         if(!ray) menu.show(input.aim?'No target in range':'Point the right controller',now);
         else if(keys.has('place')) {
           menu.show(app.change('place',ray.target,tracking.head),now);
-          state=app.read();
+          state=read();
         } else {
           pulse=new Pulse(state,waveSource(state,ray));
           menu.show('Wave launched',now);
@@ -176,11 +187,15 @@ export function bindVR(button,app,{xr=navigator.xr,createSurface=surface,createM
       if(pulse && !pulse.advance(state,tracking.head,menu.mode?0:dt)) pulse=null;
       menu.prepare(state,scale,now);
       const {layer,renderer}=output;
+      const first=viewer.views[0];
+      if(!first) return;
+      const area=layer.getViewport(first);
+      const field=area && background.prepare(state,tracking.head,first,area,now);
       for(const view of viewer.views) {
         const viewport=layer.getViewport(view);
         if(!viewport) continue;
         renderer.begin(layer.framebuffer,viewport,view.projectionMatrix);
-        drawEye(renderer,state,tracking.view(view.transform.matrix),scale,ray,pulse);
+        drawEye(renderer,state,tracking.view(view.transform.matrix),scale,ray,pulse,field);
         menu.draw(renderer,head,view);
         renderer.finish();
       }
@@ -209,6 +224,7 @@ export function bindVR(button,app,{xr=navigator.xr,createSurface=surface,createM
       session.addEventListener('visibilitychange',recenter);
       session.addEventListener('selectstart',select);
       menu=createMenu();
+      background=createBackground();
       app.begin();
       resetTracking(app.read());
       session.requestAnimationFrame(render);
