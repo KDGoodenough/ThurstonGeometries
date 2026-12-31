@@ -4,7 +4,7 @@ import {palette} from '../render/palette.js';
 
 const instructions=[
   ['Left stick','Fly forward, back or sideways'],
-  ['Right stick','Lift up/down · hold sideways to turn'],
+  ['Right stick','Look up, down, left or right'],
   ['Right trigger','Place a dot at the tip of the ray'],
   ['Left trigger','Send a wave where you point'],
   ['A  /  B','Repeat dots  /  geometry menu'],

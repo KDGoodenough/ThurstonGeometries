@@ -1,5 +1,5 @@
 {
-  "version": 20,
+  "version": 21,
   "files": {
     "app.js": "22f2c57f26502030c4e5458acf56cf1295b119b2",
     "core/atlas.js": "6ae0cef6a7beeb54d676a5819b32d4dccca88fef",
@@ -66,7 +66,7 @@
     "geometry/volume/hyperbolic-stacks.js": "f95d2f0f80d7cb3456d6efaa66454eaddc9bfcbf",
     "geometry/volume/quadric.js": "c0a691757850bc532c27f715e1decddd0c3f74a4",
     "geometry/volume/spherical-grid.js": "7f196a7b7fa299e92579c141d1c6feb01db5b924",
-    "index.html": "cce708cecbad977398afbbafe8c7041bc7b7ce17",
+    "index.html": "e341473de3533fda72bf6e8ed7e69f2143b53372",
     "mark.svg": "e7c7ff07c3976370ef53325c3954f863ff49c81b",
     "render/arcs.js": "04d24e2b0589b0006d55951dff480f4f80124d64",
     "render/clip.js": "a79934d4cb7f3719f8c32ddb49ca89f56a1f9424",
@@ -86,13 +86,13 @@
     "ui/navigation.js": "0718ebf1577e717c9f1032b445b2bc67ee5bc251",
     "ui/spherical.js": "c70e1c98f259261edb078ce671c76ef2971c2356",
     "vr/background.js": "1a2e6da8b0740aecf5bc7392e35a471c052c50f5",
-    "vr/controls.js": "599e26769654b12f7c2c50d9b82ca9df1a0910cd",
+    "vr/controls.js": "b54684246b7dcbc049d54f35388f046bcc7fbfe8",
     "vr/distance-worker.js": "83a0542e7ef30fe5c026e202786cfa72fde3cd5e",
     "vr/field.js": "59ca31e76f0e24b66f4c09e9ec397f54524dcef4",
     "vr/gl.js": "e45376f5dc96f945e6dde69439991f725f22d2c0",
-    "vr/menu.js": "beda6137d385de3556463393a5fe061205476d61",
+    "vr/menu.js": "0b85d0d6cb864c16511a52a922450892fd6345b4",
     "vr/scene.js": "a99f71edda0c35a5d072e60accbc1dde0a53ba2b",
     "vr/session.js": "ae49b96b0cd7af61c9d8b898f9c3ded2fac0efbc",
-    "vr/tracking.js": "26b6673b3311f7672097a979c04fa08e168c6aad"
+    "vr/tracking.js": "bcc48f21a4449472c855ed3e28d5a5aabdcdfc30"
   }
 }

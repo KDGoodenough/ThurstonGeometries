@@ -32,12 +32,19 @@ export class Tracking {
     this.previous=null;
   }
 
-  update(matrix,{right=0,lift=0,forward=0,yaw=0}={}) {
+  update(matrix,{right=0,lift=0,forward=0,yaw=0,pitch=0}={}) {
     const basis=axes(matrix),p=position(matrix);
     if(!this.previous) this.room=this.rotate(this.head,transpose(basis));
     const previous=this.previous ?? p;
     this.previous=p;
     if(yaw) this.room=this.model.turn(this.room,yaw,0);
+    if(pitch) {
+      // Pitch about the headset's current right axis, even when looking
+      // sideways. Carry the turn back into the room frame so both eyes
+      // and the controller ray follow it after the stick is released.
+      const tilted=this.model.turn(this.rotate(this.room,basis),0,pitch);
+      this.room=this.rotate(tilted,transpose(basis));
+    }
     // Headset translations are in physical meters. Stick commands are
     // already in scene units, along the current viewing frame.
     const delta=p.map((v,i)=>this.scale*(v-previous[i])+

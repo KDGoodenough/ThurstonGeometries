@@ -51,14 +51,13 @@ export class Controls {
       }
       return result;
     }
-    // A full horizontal deflection turns 60 degrees per second. A small
-    // cone around each axis filters accidental lift while turning (and
-    // vice versa) without switching abruptly on a diagonal.
+    // Both axes turn at up to 60 degrees per second. A small cone around
+    // each axis filters incidental input while allowing diagonal turns.
     const dt=Math.min(.05,Math.max(0,seconds));
-    const yaw=Math.sign(u)*Math.max(0,Math.abs(u)-.22*Math.abs(v))*Math.PI/3*dt;
-    const lift=-Math.sign(v)*Math.max(0,Math.abs(v)-.22*Math.abs(u));
-    const distance=dt*speed/Math.max(1,Math.hypot(x,y,lift));
-    result.motion={yaw:yaw || 0,right:x*distance,forward:-y*distance,lift:lift*distance || 0};
+    const angle=(axis,other)=>Math.sign(axis)*Math.max(0,Math.abs(axis)-.22*Math.abs(other))*Math.PI/3*dt || 0;
+    const distance=dt*speed;
+    // WebXR reports a negative vertical axis when the stick points up.
+    result.motion={yaw:angle(u,v),pitch:angle(-v,u),right:x*distance,forward:-y*distance};
     return result;
   }
 }
