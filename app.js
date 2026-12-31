@@ -13,6 +13,7 @@ import {palette} from './render/palette.js';
 import {Viewport} from './render/viewport.js';
 import {prepareIcons,icon} from './ui/icons.js';
 import {bindIntroduction} from './ui/introduction.js';
+import {bindVR} from './vr/session.js';
 import {bindNavigation} from './ui/navigation.js';
 import {
   $, bindColors, bindSettings, bindPanels, bindExact, closeColors,
@@ -512,6 +513,53 @@ bindIntroduction(intro,$('openIntro'),storage,{
   }
 });
 
+// Both renderers use the same scene and undo stack. Only commit the
+// tracked camera to the flat view when editing, switching or exiting.
+const vr=bindVR($('enterVR'),{
+  read:()=>({active,entry:geometries[active],spaces:Object.keys(geometries),pose,points:points.items,
+    settings,color,onGrid,distance,repeating,count:Number($('particles').value),trails:$('trails').checked}),
+  begin() {
+    poll.reset();
+    if(cornerView) showCorner(false);
+    motion=pointer=null;
+    setMode(false);
+  },
+  change(key,value,head) {
+    switch(key) {
+      case 'space': setPose(head); selectSpace(value,true); break;
+      case 'tiling': setPose(head); selectTiling(value); break;
+      case 'reset': setPose(home()); atHome=true; break;
+      case 'place': {
+        setPose(head);
+        if(points.findAt(value,pose.address)) return 'A dot is already here';
+        add(value);
+        return 'Point '+pointName(points.items.at(-1).id)+' placed';
+      }
+      case 'undo': {
+        const old=points.items;
+        changeHistory('undo');
+        return old===points.items ? 'No edits to undo' : 'Edit undone';
+      }
+      case 'grid': $('grid').click(); break;
+      case 'repeat': toggleRepeat(); return repeating?'Repeating points':'Original points only';
+      case 'color': $('palette').querySelector('[data-key="'+value+'"]').click(); break;
+      case 'distance':
+        if(onGrid!==(value==='face')) toggleGrid();
+        if(!onGrid) changeDistance(value);
+        break;
+      case 'trails': $('trails').click(); break;
+    }
+  },
+  end(head) {
+    poll.reset();
+    panel(null);
+    setPose(head);
+    resize();
+  },
+  warn:toast
+});
+$('introVR').onclick=()=>{intro.close();vr.start();};
+
 let displayedAddress;
 function draw() {
   if(displayedAddress!==pose.address) {
@@ -535,6 +583,7 @@ function draw() {
 }
 
 function frame(now) {
+  if(vr.active) {requestAnimationFrame(frame);return;}
   poll();
   if(motion) {
     const t=clamp((now-motion.start)/420,0,1);

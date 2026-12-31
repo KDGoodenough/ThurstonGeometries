@@ -693,3 +693,31 @@ body:has(#experiment:not([hidden])) #dock>:is(.bar,#color,#undo,#redo) {display:
 @media(max-height:550px) and (min-width:560px) {
   #sphereGrids {top:55px;max-height:calc(100dvh - 66px)}
 }
+
+/* Only browsers that report immersive VR get launch controls. */
+#enterVR {
+  height:41px;padding:0 15px;margin-right:6px;border-radius:11px;
+  color:var(--accent);border:1px solid #70efda59;background:#0c343ee8;
+  font-weight:600;letter-spacing:-.01em
+}
+#enterVR:hover {background:#155463;color:#b8fff6}
+#introVR {display:none;color:var(--accent)}
+body:has(#enterVR:not([hidden])) #introVR {display:inline-flex}
+@media (max-width:1120px) {
+  #enterVR {padding:0 10px;gap:6px;margin-right:4px}
+  .actions:has(#enterVR:not([hidden])) :is(#fullscreen,.bar) {display:none}
+}
+@media (min-width:681px) and (max-width:960px) {
+  #enterVR span {display:none}
+  .actions:has(#enterVR:not([hidden])) #pointsBtn {font-size:0;gap:0;padding:0 6px}
+  .actions:has(#enterVR:not([hidden])) #pointsBtn .icon {display:block}
+  .actions:has(#enterVR:not([hidden])) #count {display:none}
+}
+@media (max-width:680px) {
+  #enterVR {height:35px;font-size:.865rem}
+  body:has(#enterVR:not([hidden])) .intro-actions {flex-wrap:wrap}
+}
+@media (max-width:510px) {
+  #enterVR span {display:none}
+  body:has(#enterVR:not([hidden])) .intro-actions button[value=help] {display:none}
+}

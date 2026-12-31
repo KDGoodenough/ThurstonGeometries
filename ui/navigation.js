@@ -177,8 +177,8 @@ export function bindNavigation(canvas, actions, speed) {
     const right=axis(held,'KeyD','KeyA')+move.x;
     const forward=axis(held,'KeyW','KeyS')-move.y;
     const lift=axis(held,'KeyE','KeyQ')+axis(lifts,0,1);
-    const yaw=axis(held,'ArrowRight','ArrowLeft')*1.6+look.x*2;
-    const pitch=axis(held,'ArrowUp','ArrowDown')*1.6-look.y*2;
+    const yaw=axis(held,'ArrowRight','ArrowLeft')*1.6+look.x;
+    const pitch=axis(held,'ArrowUp','ArrowDown')*1.6-look.y;
     if(yaw || pitch) actions.rotate(yaw*dt,pitch*dt);
     if(right || forward || lift) {
       const boost=held.has('ShiftLeft') || held.has('ShiftRight');

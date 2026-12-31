@@ -1,7 +1,7 @@
 {
-  "version": 18,
+  "version": 19,
   "files": {
-    "app.js": "4052b6b25f69768bd310107ab3899e1229ec4a6e",
+    "app.js": "22f2c57f26502030c4e5458acf56cf1295b119b2",
     "core/atlas.js": "6ae0cef6a7beeb54d676a5819b32d4dccca88fef",
     "core/drag.js": "697173ef4dca058ee1d649cab67d86fb8eef1513",
     "core/lens.js": "7f2f84393ab68948ffda4c0bc3fb28aa0ad09f50",
@@ -16,7 +16,7 @@
     "experiments/trace.js": "d237edf8b63b17bca2d4d89daca1e9e33bc9f99a",
     "experiments/trails.js": "4b3700289855a1605b00eb1b48a1abdea521082e",
     "experiments/transport.js": "074e198e7770de62e2c8a33015ccefca7db67dc8",
-    "experiments/wave.js": "611bb219ef51c8dd7b9f3783a85576a1b89c6cde",
+    "experiments/wave.js": "97c160ce2dc881a4d1f4f3de1f31b5b33dcdb4ae",
     "geometry/bundle-transport.js": "a08711588147f590c1c2c7e365c1590f58d1b276",
     "geometry/curved/atmosphere.js": "8f7dbed66e375ea9df4d72136036e6c2694039c6",
     "geometry/curved/environment.js": "9e79777ff6a1a51f50f5f71e2ddcb7c3cc935d47",
@@ -66,7 +66,7 @@
     "geometry/volume/hyperbolic-stacks.js": "f95d2f0f80d7cb3456d6efaa66454eaddc9bfcbf",
     "geometry/volume/quadric.js": "c0a691757850bc532c27f715e1decddd0c3f74a4",
     "geometry/volume/spherical-grid.js": "7f196a7b7fa299e92579c141d1c6feb01db5b924",
-    "index.html": "fc44b5f5c2aa6f2c9be942eb9c4ed459d4cc021d",
+    "index.html": "dead4e745d2b5c397019d92a251ff00f26bd395e",
     "mark.svg": "e7c7ff07c3976370ef53325c3954f863ff49c81b",
     "render/arcs.js": "04d24e2b0589b0006d55951dff480f4f80124d64",
     "render/clip.js": "a79934d4cb7f3719f8c32ddb49ca89f56a1f9424",
@@ -78,12 +78,18 @@
     "render/palette.js": "339ba73ffe0cfaa0092072dc24fc567fb6f61585",
     "render/viewport.js": "fc5279afb4ad0588f552443dfe9cd3e49552b2fc",
     "render/wire.js": "df8049125b0fefcfaf4ac589c0a432489f7c0a1b",
-    "style.css": "edd3f2b02aec210ea6162d8c33a20458541c584a",
+    "style.css": "e1fe049c0e24fdef86a32aaaf9cb9e4f162daeac",
     "ui/controls.js": "4f72064f6f697f067e6b8e11ef47a54afc79c8fb",
     "ui/globe.svg": "97cfc1b4fd0df39cdfc1d4f3409e6d88ba463227",
-    "ui/icons.js": "7a7f58adc60641d6f3193742330c44f6a71669ef",
+    "ui/icons.js": "5193ca60fbe64666691b5b57a3f612fdb507cd8a",
     "ui/introduction.js": "a6ce6c408a2695290db465e5d7352b8fa10d92c1",
-    "ui/navigation.js": "dcfc53e29dc33c259a1e033acca3dd6cef0ff295",
-    "ui/spherical.js": "c70e1c98f259261edb078ce671c76ef2971c2356"
+    "ui/navigation.js": "0718ebf1577e717c9f1032b445b2bc67ee5bc251",
+    "ui/spherical.js": "c70e1c98f259261edb078ce671c76ef2971c2356",
+    "vr/controls.js": "1c2b71837178284c823d0f6963955841a4318d43",
+    "vr/gl.js": "0d4567a91a0ed730edff8d89826de14141440273",
+    "vr/menu.js": "61f196b1ec288f71ac9e3a1337a667f4e21ac8bf",
+    "vr/scene.js": "29f59e5c56a3b8353074ae2a4a2150c6ac711f58",
+    "vr/session.js": "3c868dd8e19985243f25d077f0a214acf54b4b0f",
+    "vr/tracking.js": "26b6673b3311f7672097a979c04fa08e168c6aad"
   }
 }

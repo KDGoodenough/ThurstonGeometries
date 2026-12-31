@@ -144,8 +144,9 @@ export function wave({model,repeat:rule},source,count,address) {
     paint(ctx,layers[4],color,.98,count>1000 ? 1.65 : count>360 ? 2 : 2.45,true);
     ctx.restore();
   }
-  return {maxRadius,draw,sample(radius,p=source) {
+  return {maxRadius,draw,projector:space.projector,sample(radius,p=source,limit=count) {
     const map=p===source ? initial : space.at(p);
-    return particles(radius).map(map);
+    const values=particles(radius);
+    return (limit<count ? values.slice(0,limit) : values).map(map);
   }};
 }
